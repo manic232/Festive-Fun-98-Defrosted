@@ -46,6 +46,9 @@ entry_savesnow:   jmp near hook_savesnow      ; 0x57F073
 entry_pvmutex:    jmp near hook_pvmutex       ; 0x57F078
 entry_idle:       jmp near hook_idle          ; 0x57F07D
 entry_collide:    jmp near fast_collide       ; 0x57F082
+entry_mixpick:    jmp near hook_mixpick       ; 0x57F087
+entry_vbwait:     jmp near hook_vbwait        ; 0x57F08C
+entry_pvidle:     jmp near hook_pvidle        ; 0x57F091
 
 ; ---- addresses in the original program --------------------------------------
 IAT_RegQueryValueExA  equ 0x46E1E8
@@ -83,23 +86,21 @@ TComboBox_GetItemIndex equ 0x426268   ; eax=Self -> eax
 TComboBox_SetItemIndex equ 0x426284   ; eax=Self, edx=Value
 
 ; components appended to the form resource, counted from the end
-IDX_gbSplash          equ 15
-IDX_chkSkipStartup    equ 14
-IDX_chkSkipSettings   equ 13
-IDX_gbDisplays        equ 12
-IDX_cbxDisplays       equ 11
-IDX_gbScene           equ 10
-IDX_cbxScene          equ 9
-IDX_gbBackground      equ 8
-IDX_cbxBackground     equ 7
-IDX_gbVolume          equ 6
-IDX_lblVolOff         equ 5
-IDX_lblVolMax         equ 4
-IDX_tbVolume          equ 3
-IDX_gbCpu             equ 2
-IDX_chkLowCpu         equ 1
+IDX_gbSplash          equ 17
+IDX_chkSkipStartup    equ 16
+IDX_chkSkipSettings   equ 15
+IDX_gbDisplays        equ 14
+IDX_cbxDisplays       equ 13
+IDX_gbScene           equ 12
+IDX_chkAngels         equ 11       ; then Penguins 10, Stars 9, Teddy bears 8, Holly 7
+IDX_gbBackground      equ 6
+IDX_cbxBackground     equ 5
+IDX_gbVolume          equ 4
+IDX_lblVolOff         equ 3
+IDX_lblVolMax         equ 2
+IDX_tbVolume          equ 1
 
-GROW                  equ 215          ; extra client height for the new groups
+GROW                  equ 210          ; extra client height for the new groups
 
 HKEY_CURRENT_USER     equ 0x80000001
 KEY_READ              equ 0x20019
@@ -161,13 +162,25 @@ hook_cfgcreate:
         pop     edx
         call    TComboBox_SetItemIndex
 
-        call    read_scene              ; Scene choice
-        push    eax
-        mov     eax, ebx
-        mov     edx, IDX_cbxScene
+        call    read_chars              ; Characters: the five checkboxes
+        push    esi
+        push    edi
+        mov     esi, eax
+        xor     edi, edi
+.char:  mov     eax, ebx
+        mov     edx, IDX_chkAngels
+        sub     edx, edi
         call    component_from_end
-        pop     edx
-        call    TComboBox_SetItemIndex
+        xor     edx, edx
+        bt      esi, edi
+        setc    dl
+        mov     ecx, [eax]
+        call    [ecx+VMT_SetChecked]
+        inc     edi
+        cmp     edi, 5
+        jb      .char
+        pop     edi
+        pop     esi
 
         call    read_background         ; Background choice
         push    eax
@@ -192,20 +205,6 @@ hook_cfgcreate:
         call    component_from_end
         pop     edx
         call    TTrackBar_SetPosition
-        mov     edx, str_lowcpu         ; Lower CPU use (default on)
-        mov     ecx, 1
-        call    read_dword_def
-        neg     eax
-        sbb     eax, eax
-        neg     eax
-        push    eax
-        mov     eax, ebx
-        mov     edx, IDX_chkLowCpu
-        call    component_from_end
-        pop     edx
-        mov     ecx, [eax]
-        call    [ecx+VMT_SetChecked]
-
         mov     eax, ebx                ; Change Every: typable, 10..999 s,
         call    setup_change            ; greyed out when it can't apply
 
@@ -253,11 +252,6 @@ hook_reveal:
         call    TControl_SetVisible
         mov     eax, ebx
         mov     edx, IDX_gbVolume
-        call    component_from_end
-        mov     dl, 1
-        call    TControl_SetVisible
-        mov     eax, ebx
-        mov     edx, IDX_gbCpu
         call    component_from_end
         mov     dl, 1
         call    TControl_SetVisible
@@ -321,16 +315,10 @@ hook_save:
         mov     edx, str_multi
         call    write_flag
 
-        mov     eax, ebx
-        mov     edx, IDX_cbxScene
-        call    component_from_end
-        call    TComboBox_GetItemIndex
+        mov     eax, ebx                ; Characters
+        call    dialog_chars
         mov     ecx, eax
-        test    ecx, ecx
-        jns     .scene_ok
-        xor     ecx, ecx                ; nothing selected: all scenes
-.scene_ok:
-        mov     edx, str_scene
+        mov     edx, str_chars
         call    write_flag
 
         mov     eax, ebx
@@ -350,15 +338,6 @@ hook_save:
         call    component_from_end
         mov     ecx, [eax+F_TrackBar_Position]
         mov     edx, str_volume
-        call    write_flag
-
-        mov     eax, ebx                ; Lower CPU use
-        mov     edx, IDX_chkLowCpu
-        call    component_from_end
-        mov     ecx, [eax]
-        call    [ecx+VMT_GetChecked]
-        movzx   ecx, al
-        mov     edx, str_lowcpu
         call    write_flag
 
         mov     eax, [ebx+F_cbxDisplayMode] ; Display Mode: Native?
@@ -531,50 +510,73 @@ hook_mousemove:
         ret     8
 
 ; =============================================================================
-; Scene choice. "Scene" (REG_DWORD), as listed in Settings:
-;   0 all scenes, changing every ... seconds (original)
-;   1 everyone together   2 angels   3 penguins   4 stars   5 teddy bears
-;   6 holly (the opening scene without the logo)
-; With a chosen scene the program starts on it (after the logo, unless
-; "Skip at start-up" is ticked), and then never changes scene.
-; Program's scene numbers: 0 mixed, 1 angels, 2 holly+logo, 3 penguins,
-; 4 stars, 5 teddy bears.
+; Characters. "Characters" (REG_DWORD) is a mask of the ticked characters:
+;   bit 0 angels   1 penguins   2 stars   3 teddy bears   4 holly
+; How they are shown follows from how many are ticked: one character shows
+; only its own scene; several take turns between their own scenes and the
+; mixed scene with only the ticked characters (all five: the original).
+; (An older "Show" value, from a version with a "Show them" list, is ignored.)
+; Without "Characters" the older single "Scene" choice is converted:
+;   0 all (changing), 1 everyone together -> all five
+;   2..6 angels, penguins, stars, teddy bears, holly -> that one
+; With several scenes the program changes between them at random as it
+; always did; with just one it starts on it (after the logo, unless "Skip at
+; start-up" is ticked) and then never changes scene.
+; Program's scene numbers: 0 mixed, 1 angels, 2 holly (with the logo only as
+; the start-up splash), 3 penguins, 4 stars, 5 teddy bears.
 ; =============================================================================
 
 ; TLvl1 constructor, random first scene (0x4566C5): preview, or "Skip at
-; start-up". Use the chosen scene if there is one.
+; start-up". Any of the chosen scenes.
 hook_randscene:
         call    0x402904                ; replaced: Randomize
-        call    load_scene
-        cmp     eax, -1
-        je      .random
+        or      eax, -1
+        call    pick_scene
         mov     edx, [ebp-4]            ; Self
         mov     [edx+0x10], eax
         jmp     0x4566E1
-.random:
-        jmp     0x4566CA
 
 ; Scene start (0x4575DF), after the current scene [esi+0x10] has been built:
-; choose the next one. With a chosen scene the next is that scene; once it
-; is showing (it isn't the start-up logo) the scene timer is switched off.
+; choose the next one, never the current one. After the start-up logo any
+; chosen scene follows; once a lone chosen scene is showing, the scene timer
+; is switched off.
 hook_nextscene:
-        cmp     byte [splash_active], 0
-        je      .not_splash
+        mov     al, [splash_active]
         mov     byte [splash_active], 0 ; the logo scene has been built
-        call    load_scene
-        cmp     eax, -1
-        je      .orig
-        mov     [esi+0x10], eax         ; the logo hands over to it
-        jmp     0x4575F6
-.not_splash:
-        call    load_scene
-        cmp     eax, -1
-        je      .orig
-        mov     [esi+0x10], eax
+        test    al, al
+        jnz     .pick
+        call    load_scenes
+        cmp     eax, 1
+        jne     .pick
         mov     byte [scene_locked], 1
+.pick:  mov     eax, [esi+0x10]
+        call    pick_scene
+        mov     [esi+0x10], eax
         jmp     0x4575F6
-.orig:  mov     eax, 6                  ; replaced: random scene 0..5
-        jmp     0x4575E4
+
+; Mixed scene, choosing each character's picture (0x458374, in place of
+; Random(5)). -> eax = the picture: 0 angel, 1 holly, 2 penguin, 3 star,
+; 4 teddy bear, picked at random from the ticked characters only. With all
+; five ticked it makes the same Random(5) call as the original.
+hook_mixpick:
+        push    ebx
+        call    load_scenes
+        mov     ebx, [char_mask]
+        mov     eax, ebx
+        call    popcount
+        call    0x402abc                ; Random(count)
+        xor     ecx, ecx
+.find:  bt      ebx, ecx
+        jnc     .next
+        dec     eax
+        js      .got
+.next:  inc     ecx
+        cmp     ecx, 5
+        jb      .find
+        xor     ecx, ecx
+.got:   movzx   eax, byte [mix_picture+ecx]
+        pop     ebx
+        ret
 
 ; TfrmSaver.tmrTimerTimer (0x45D09C): the scene-change timer.
 hook_timer:
@@ -597,18 +599,91 @@ hook_logo:
 .no_logo:
         jmp     0x458B75                ; end of the scene setup
 
-; -> eax = the program's number for the chosen scene, or -1 for all scenes
-load_scene:
-        cmp     byte [scene_loaded], 0
-        jne     .have
-        call    read_scene
-        movsx   eax, byte [scene_map+eax]
-        mov     [scene_fixed], eax
-        mov     byte [scene_loaded], 1
-.have:  mov     eax, [scene_fixed]
+; eax = a scene to avoid (the current one), or -1 -> eax = the next scene:
+; the only chosen one, or a random chosen one other than eax.
+; Preserves ebx, esi, edi, ebp.
+pick_scene:
+        push    ebx
+        mov     ebx, eax
+        call    load_scenes
+        cmp     eax, 1
+        ja      .random
+        mov     eax, [scene_list]
+        pop     ebx
+        ret
+.random:
+        call    0x402abc                ; Random(count)
+        mov     eax, [scene_list+eax*4]
+        cmp     eax, ebx
+        jne     .done
+        mov     eax, [scene_count]
+        jmp     .random
+.done:  pop     ebx
         ret
 
-; -> eax = "Scene" setting 0..6 (anything else counts as 0)
+; Builds the list of chosen scenes once. -> eax = how many.
+; Preserves ebx, esi, edi, ebp.
+load_scenes:
+        cmp     byte [scene_loaded], 0
+        jne     .have
+        push    ebx
+        push    esi
+        call    read_chars
+        mov     [char_mask], eax
+        mov     ebx, eax
+        xor     esi, esi                ; count
+        test    edx, edx
+        jz      .own                    ; own scenes only
+        mov     dword [scene_list], 0   ; the mixed scene
+        inc     esi
+        cmp     edx, 1
+        je      .done                   ; all together only
+.own:   xor     ecx, ecx
+.each:  bt      ebx, ecx
+        jnc     .skip
+        movzx   eax, byte [own_scene+ecx]
+        mov     [scene_list+esi*4], eax
+        inc     esi
+.skip:  inc     ecx
+        cmp     ecx, 5
+        jb      .each
+.done:  mov     [scene_count], esi
+        mov     byte [scene_loaded], 1
+        pop     esi
+        pop     ebx
+.have:  mov     eax, [scene_count]
+        ret
+
+; -> eax = the "Characters" mask (never 0), edx = "Show" 0..2.
+; Preserves ebx, esi, edi, ebp.
+read_chars:
+        mov     edx, str_chars
+        or      ecx, -1
+        call    read_dword_def
+        cmp     eax, -1
+        je      .convert
+        and     eax, 31
+        jnz     show_for_mask
+        mov     eax, 31                 ; none ticked: all of them
+        jmp     show_for_mask
+.convert:                               ; from the older "Scene" choice
+        call    read_scene
+        movzx   eax, byte [old_scene_chars+eax]
+        jmp     show_for_mask
+
+; eax = mask -> eax = mask, edx = "Show": one character shows only its own
+; scene (0); several take turns between their own scenes and a mix of them (2).
+show_for_mask:
+        push    eax
+        call    popcount
+        xor     edx, edx
+        cmp     eax, 1
+        je      .one
+        mov     edx, 2
+.one:   pop     eax
+        ret
+
+; -> eax = the older "Scene" setting 0..6 (anything else counts as 0)
 read_scene:
         mov     edx, str_scene
         call    read_dword
@@ -616,6 +691,59 @@ read_scene:
         jbe     .ok
         xor     eax, eax
 .ok:    ret
+
+; eax = TfrmConfigure -> eax = the ticked characters' mask, edx = "Show"
+; for it (0 or 2). Preserves ebx, esi, edi, ebp.
+dialog_chars:
+        push    ebx
+        push    esi
+        push    edi
+        mov     ebx, eax
+        xor     esi, esi
+        xor     edi, edi
+.each:  mov     eax, ebx
+        mov     edx, IDX_chkAngels
+        sub     edx, edi
+        call    component_from_end
+        mov     ecx, [eax]
+        call    [ecx+VMT_GetChecked]
+        test    al, al
+        jz      .skip
+        bts     esi, edi
+.skip:  inc     edi
+        cmp     edi, 5
+        jb      .each
+        mov     eax, esi
+        call    show_for_mask
+        pop     edi
+        pop     esi
+        pop     ebx
+        ret
+
+; eax = mask, edx = "Show" -> eax = how many scenes that gives.
+scene_total:
+        push    edx
+        call    popcount
+        pop     edx
+        test    edx, edx
+        jz      .done                   ; own scenes only
+        cmp     edx, 1
+        jne     .mixed
+        xor     eax, eax                ; together only
+.mixed: inc     eax
+.done:  ret
+
+; eax -> eax = the number of bits set. Preserves all but ecx, edx.
+popcount:
+        mov     ecx, eax
+        xor     eax, eax
+.bit:   test    ecx, ecx
+        jz      .done
+        lea     edx, [ecx-1]
+        and     ecx, edx
+        inc     eax
+        jmp     .bit
+.done:  ret
 
 ; =============================================================================
 ; "Change Every ... seconds" in Settings. Originally a read-only box with an
@@ -704,12 +832,16 @@ setup_change:
         mov     edx, 4
         call    TControl_SetLeft
 
-        mov     eax, ebx                ; be told when either choice changes
-        mov     edx, IDX_cbxScene
+        mov     esi, IDX_chkAngels      ; be told when the five characters
+.wire:  mov     eax, ebx
+        mov     edx, esi
         call    component_from_end
-        mov     dword [eax+F_ComboBox_OnChange], on_choice_changed
-        mov     [eax+F_ComboBox_OnChange+4], ebx
-        mov     eax, ebx
+        mov     dword [eax+F_CheckBox_OnClick], on_choice_changed
+        mov     [eax+F_CheckBox_OnClick+4], ebx
+        dec     esi
+        cmp     esi, IDX_chkAngels-4
+        jae     .wire
+        mov     eax, ebx                ; and "Skip at start-up"
         mov     edx, IDX_chkSkipStartup
         call    component_from_end
         mov     dword [eax+F_CheckBox_OnClick], on_choice_changed
@@ -721,8 +853,23 @@ setup_change:
         pop     ebx
         ret
 
-; TNotifyEvent: eax = the form (Data), edx = Sender
+; TNotifyEvent: eax = the form (Data), edx = Sender. If that unticked the
+; last ticked character, tick it again: at least one is always ticked.
 on_choice_changed:
+        push    ebx
+        push    esi
+        mov     ebx, eax
+        mov     esi, edx
+        call    dialog_chars
+        test    eax, eax
+        jnz     .ok
+        mov     eax, esi
+        mov     dl, 1
+        mov     ecx, [eax]
+        call    [ecx+VMT_SetChecked]
+.ok:    mov     eax, ebx
+        pop     esi
+        pop     ebx
         jmp     update_change_enabled
 
 ; eax = TfrmConfigure
@@ -731,11 +878,10 @@ update_change_enabled:
         push    esi
         mov     ebx, eax
         mov     esi, 1                  ; enabled
-        mov     edx, IDX_cbxScene
-        call    component_from_end
-        call    TComboBox_GetItemIndex
-        test    eax, eax
-        jle     .set                    ; All (changing)
+        call    dialog_chars
+        call    scene_total
+        cmp     eax, 1
+        jne     .set                    ; several scenes: they change
         mov     eax, ebx
         mov     edx, IDX_chkSkipStartup
         call    component_from_end
@@ -933,7 +1079,8 @@ apply_volume:
         ret
 
 ; =============================================================================
-; Lower CPU use (default on). TfrmSaver.Idle (0x45CE46) draws a frame and asks
+; Lower CPU use (always on; it was a Settings option until v1.6 tidy-up, and
+; the old "Lower CPU" value is now ignored). TfrmSaver.Idle (0x45CE46) draws a frame and asks
 ; for the next straight away, so it keeps a CPU core busy. With the option on,
 ; frames are paced to about 60 a second, an exact fraction of the display's
 ; refresh rate (sleeping in between), as the original ran on 1998 screens; the
@@ -1015,6 +1162,26 @@ hook_idle:
         call    cpu_setup
 .ready: cmp     byte [low_cpu], 0
         je      .out
+        call    pace_frame
+.out:   pop     ebx                     ; replaced: pop ebx; ret
+        ret
+
+; Preview (/p) loop (0x46AC7B): the small picture in Screen Saver Settings is
+; drawn by its own loop (draw a frame, ProcessMessages, repeat while the
+; preview window exists), which never rests. Paced the same way.
+hook_pvidle:
+        inc     dword [frame_count]
+        cmp     byte [cpu_ready], 0
+        jne     .ready
+        call    cpu_setup
+.ready: call    pace_frame
+        mov     eax, [0x46C054]         ; replaced: Application
+        mov     eax, [eax]
+        jmp     0x46AC82
+
+; Waits until the next frame is due (about 60 a second, see cpu_setup).
+; Preserves all registers.
+pace_frame:
         pushad
         call    [p_timeGetTime]
         shl     eax, 8                  ; now, in 1/256 ms
@@ -1038,19 +1205,30 @@ hook_idle:
 .next:  mov     eax, [period_fp]
         add     [next_due], eax
         popad
-.out:   pop     ebx                     ; replaced: pop ebx; ret
         ret
+
+; Palette fades (0x453B60): before each step the original keeps asking
+; DirectDraw whether the screen is in its vertical blank, in a tight loop (and
+; every answer is also turned into an error-message string). Under the
+; full-screen add-on that only burns CPU, and it held fades to about 40 frames
+; a second. With "Lower CPU use" the step is applied at once; the frames are
+; paced in hook_idle like any other, and the fade's length is clock-based, so
+; it is unchanged.
+hook_vbwait:
+        cmp     byte [cpu_ready], 0
+        jne     .ready
+        call    cpu_setup
+.ready: cmp     byte [low_cpu], 0
+        jne     0x453B7F                ; skip the wait
+        lea     edx, [esp+0x10]         ; replaced instructions
+        mov     eax, [ebx+0x3438]
+        jmp     0x453B6A
 
 cpu_setup:
         pushad
         mov     byte [cpu_ready], 1
         call    resolve_all
-        mov     edx, str_lowcpu
-        mov     ecx, 1
-        call    read_dword_def
-        test    eax, eax
-        setnz   byte [low_cpu]
-        jz      .out
+        mov     byte [low_cpu], 1       ; always on (it was an option, "Lower CPU")
         push    1
         call    [p_timeBeginPeriod]     ; Sleep to the millisecond
         mov     ecx, [native_hz]        ; refresh rate
@@ -1872,9 +2050,9 @@ str_kernel32:       db 'kernel32.dll', 0
 str_stes:           db 'SetThreadExecutionState', 0
 str_multi:          db 'Multi Display', 0
 str_scene:          db 'Scene', 0
+str_chars:          db 'Characters', 0
 str_background:     db 'Background', 0
 str_volume:         db 'Music Volume', 0
-str_lowcpu:         db 'Lower CPU', 0
 str_native:         db 'Native Mode', 0
 str_reg_width:      db 'Width', 0
 str_reg_height:     db 'Height', 0
@@ -1912,7 +2090,9 @@ k_devmode:          db 'devmode', 0
 fmt_d:              db '%d', 0
 fmt_cmd:            db '"%s" /s', 0
 fmt_ini:            db '%sFF98DD-%d.ini', 0
-scene_map:          db -1, 0, 1, 3, 4, 5, 2
+own_scene:          db 1, 3, 4, 5, 2  ; each character's own scene (mask bit order)
+mix_picture:        db 0, 2, 3, 4, 1  ; its picture in the mixed scene
+old_scene_chars:    db 31, 31, 1, 2, 4, 8, 16 ; the older "Scene" 0..6 as Characters
 align 4
 tile_frame_hi:      dd 0, 0x3FF00000, 0x40000000, 0x40080000   ; 0.0 1.0 2.0 3.0
 
@@ -2003,7 +2183,9 @@ n_GetModuleFileNameA:           db 'GetModuleFileNameA', 0
 ; ---- variables (the section is writable) ------------------------------------
 align 4
 cnc_proc:           dd 0
-scene_fixed:        dd -1
+char_mask:          dd 31
+scene_count:        dd 0
+scene_list:         times 6 dd 0
 bg_choice:          dd -1
 t_frame_hi:         dd 0
 t_ni:               dd 0

@@ -121,3 +121,15 @@
     jmp 0x57F082
     times 10 nop
 ;@ END
+;@ VA=0x458374 EXPECT=B805000000E83EA7FAFF
+    call 0x57F087
+    times 5 nop
+;@ END
+;@ VA=0x453B60 EXPECT=8D5424108B8338340000
+    jmp 0x57F08C
+    times 5 nop
+;@ END
+;@ VA=0x46AC7B EXPECT=A154C046008B00
+    jmp 0x57F091
+    times 2 nop
+;@ END

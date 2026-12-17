@@ -8,7 +8,7 @@ I used Festive Fun '98 every Christmas in the late 90s, and it holds a lot of ha
 - It runs full-screen on Windows 10 and 11 at any resolution, including widescreen and 4K, keeping the picture's shape.
 - The preview in Screen Saver Settings works again.
 - Two new options in its Settings let you skip the Zoo Software logo when the screensaver starts, and skip the dedication page when Settings opens.
-- You can choose which characters to show (angels, penguins, stars, teddy bears, holly, or everyone together) instead of changing scene every few seconds, and put them on any of the backgrounds.
+- You can tick just the characters you want (angels, penguins, stars, teddy bears, holly) and put them on any of the backgrounds.
 - The "Change Every" time can be typed in, from 10 seconds up, and the snow can be turned off completely.
 - If you have more than one display, it can now run on all of them: its own show on each display, or one big picture spanning them all, at each display's native resolution.
 - New options: a music volume control, a "Native" display mode that always matches your screen, a random background for each scene, and lower CPU use.

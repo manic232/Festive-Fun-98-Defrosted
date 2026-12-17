@@ -64,7 +64,7 @@ open my $C, "<", "$root/patches/cave.asm" or die; my $cave_src = <$C>; close $C;
 $cave_src =~ /^org\s+(0x[0-9a-fA-F]+)/m or die "cave.asm needs an org\n";
 die sprintf("cave.asm org %s but new section is at %x\n", $1, $newrva+$ib) unless hex($1) == $newrva + $ib;
 my $sect = assemble($cave_src, undef);
-for my $k (0..26) { die "cave.asm entry $k is not a 5-byte jmp at +".(5*$k)."\n" unless substr($sect, 5*$k, 1) eq "\xE9" }
+for my $k (0..29) { die "cave.asm entry $k is not a 5-byte jmp at +".(5*$k)."\n" unless substr($sect, 5*$k, 1) eq "\xE9" }
 printf "  cave   %d bytes at %08x\n", length $sect, $newrva + $ib;
 
 # ---------------------------------------------------- 3. Settings form
@@ -91,29 +91,27 @@ my $cbx  = obj("TComboBox", "cbxDisplays", [[Left=>15],[Top=>18],[Width=>290],[H
                                  "One picture across all displays (native)"]],[TabOrder=>0]]);
 my $gb2  = obj("TGroupBox", "gbDisplays", [[Left=>15],[Top=>405],[Width=>320],[Height=>50],
               [Caption=>" Multiple Displays : "],[TabOrder=>13],[Visible=>\"False"]], $cbx);
-my $cbx3 = obj("TComboBox", "cbxScene", [[Left=>10],[Top=>18],[Width=>135],[Height=>21],
-              [Style=>\"csDropDownList"],[ItemHeight=>13],
-              ["Items.Strings"=>["All (changing)", "Everyone together", "Angels",
-                                 "Penguins", "Stars", "Teddy bears", "Holly"]],[TabOrder=>0]]);
-my $gb3  = obj("TGroupBox", "gbScene", [[Left=>15],[Top=>460],[Width=>155],[Height=>50],
-              [Caption=>" Characters : "],[TabOrder=>14],[Visible=>\"False"]], $cbx3);
+my @chars;
+{ my $i = 0;
+  for (["chkAngels","Angels",10,52], ["chkPenguins","Penguins",68,62], ["chkStars","Stars",134,46],
+       ["chkTeddies","Teddy bears",184,78], ["chkHolly","Holly",266,44]) {
+    push @chars, obj("TCheckBox", $_->[0], [[Left=>$_->[2]],[Top=>18],[Width=>$_->[3]],[Height=>17],
+                     [Caption=>$_->[1]],[TabOrder=>$i++]]) } }
+my $gb3  = obj("TGroupBox", "gbScene", [[Left=>15],[Top=>460],[Width=>320],[Height=>45],
+              [Caption=>" Characters : "],[TabOrder=>14],[Visible=>\"False"]], @chars);
 my $cbx4 = obj("TComboBox", "cbxBackground", [[Left=>10],[Top=>18],[Width=>135],[Height=>21],
               [Style=>\"csDropDownList"],[ItemHeight=>13],
-              ["Items.Strings"=>["Matching", "Christmas tree", "Ice", "Starry sky",
+              ["Items.Strings"=>["Original", "Christmas tree", "Ice", "Starry sky",
                                  "Red", "Black", "Random"]],[TabOrder=>0]]);
-my $gb4  = obj("TGroupBox", "gbBackground", [[Left=>180],[Top=>460],[Width=>155],[Height=>50],
+my $gb4  = obj("TGroupBox", "gbBackground", [[Left=>15],[Top=>510],[Width=>155],[Height=>50],
               [Caption=>" Background : "],[TabOrder=>15],[Visible=>\"False"]], $cbx4);
 my $lv1  = obj("TLabel", "lblVolOff", [[Left=>7],[Top=>20],[Width=>16],[Height=>13],[Caption=>"Off"]]);
 my $lv2  = obj("TLabel", "lblVolMax", [[Left=>123],[Top=>20],[Width=>20],[Height=>13],[Caption=>"Max"]]);
 my $tbv  = obj("TTrackBar", "tbVolume", [[Left=>32],[Top=>17],[Width=>90],[Height=>26],[Max=>10],
               [Orientation=>\"trHorizontal"],[Frequency=>1],[Position=>10],[TabOrder=>0],
               [ThumbLength=>20],[TickMarks=>\"tmBottomRight"],[TickStyle=>\"tsAuto"]]);
-my $gb5  = obj("TGroupBox", "gbVolume", [[Left=>15],[Top=>515],[Width=>155],[Height=>50],
+my $gb5  = obj("TGroupBox", "gbVolume", [[Left=>180],[Top=>510],[Width=>155],[Height=>50],
               [Caption=>" Music Volume : "],[TabOrder=>16],[Visible=>\"False"]], $lv1, $lv2, $tbv);
-my $chk3 = obj("TCheckBox", "chkLowCpu", [[Left=>10],[Top=>20],[Width=>135],[Height=>17],
-              [Caption=>"Lower CPU use"],[TabOrder=>0]]);
-my $gb6  = obj("TGroupBox", "gbCpu", [[Left=>180],[Top=>515],[Width=>155],[Height=>50],
-              [Caption=>" Performance : "],[TabOrder=>17],[Visible=>\"False"]], $chk3);
 
 # locate RCDATA / TFRMCONFIGURE in the resource directory
 my $rsrc_rva = unpack("V", substr($d, $opt+96+8*2, 4)); my $rbase = rva2off($rsrc_rva);
@@ -125,7 +123,7 @@ die "unexpected resource layout\n" if $e & 0x80000000;
 my $entry = $rbase + $e; my ($dfm_rva, $dfm_size) = unpack("VV", substr($d, $entry, 8));
 my $dfm = substr($d, rva2off($dfm_rva), $dfm_size);
 die "TFRMCONFIGURE does not end with the root terminator\n" unless substr($dfm, -1) eq "\0";
-my $newdfm = substr($dfm, 0, -1) . $gb . $gb2 . $gb3 . $gb4 . $gb5 . $gb6 . "\0";
+my $newdfm = substr($dfm, 0, -1) . $gb . $gb2 . $gb3 . $gb4 . $gb5 . "\0";
 
 $sect .= "\0" x (align(length $sect, 16) - length $sect);
 my $dfm_new_rva = $newrva + length $sect;

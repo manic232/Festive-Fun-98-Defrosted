@@ -33,35 +33,39 @@ Multiple Displays :
                                  (the opening logo is centred on the main
                                  display)
 Change Every ... seconds: type any number from 10 to 999, or use the
-arrows (steps of 5). It is greyed out when it would have no effect: a single
-set of characters with "Skip at start-up" ticked.
+arrows (steps of 5). It is greyed out when it would have no effect: only one
+scene to show (see Characters) with "Skip at start-up" ticked.
 Snow: six steps from None (no snow at all) to More. The original five amounts
 are unchanged.
 Characters :
-  All (changing)                           - every scene in turn, changing
-                                             every ... seconds (original)
-  Everyone together, Angels, Penguins,     - only those characters, which then
-  Stars, Teddy bears, Holly                  never change. The logo still shows
-                                             first unless "Skip at start-up" is
-                                             ticked.
+  Tick the characters you want: Angels, Penguins, Stars, Teddy bears, Holly
+  (at least one stays ticked).
+  One character      - its own scene, which never changes
+  Several            - their own scenes and a scene with them all mixed,
+                       in turn
+  With everything ticked this is the original rotation, plus Holly's own
+  scene (the original only showed it behind the opening logo). The logo still shows
+  first unless "Skip at start-up" is ticked.
 Background :
-  Matching                                 - each scene's own (original)
+  Original                                 - each scene's own, as in 1998
   Christmas tree, Ice, Starry sky, Red,    - that background behind any
-  Black                                      characters, also while "All"
-                                             changes. The opening logo keeps
+  Black                                      characters, also while the
+                                             scenes change. The opening logo keeps
                                              its black background.
   Random                                   - a different one of the five for
                                              each scene
 
 Music Volume: Off to Max (the original was always at full volume). It sets
 Festive Fun's own volume, as shown in Windows' Volume mixer.
-Performance : [x] Lower CPU use  (on unless you untick it)
+Lower CPU use (always on, no setting needed):
   Draws about 60 frames a second, as the original did on 1998 screens, and
   rests in between, instead of drawing as fast as the computer can. The
   animation is just as smooth and at the same speed, with far less CPU use.
+  This includes the small preview picture in Screen Saver Settings.
   The collision checks between characters are also faster in this version
   (with the same results), which matters most for one picture spanning several
-  displays.
+  displays, and the fades between scenes no longer keep the computer busy
+  waiting for the screen (they look and last exactly the same).
 
 Multiple displays:
   Moving the mouse or pressing a key on any display ends them all. Only the

@@ -8,7 +8,7 @@ Festive Fun '98 was a free screensaver for Windows 95 and 98. Teddy bears with b
 
 ## Download and install
 
-Get **Festive Fun 98 Defrosted v1.6 Setup.exe** from the [Releases](../../releases) page and run it.
+Get **Festive Fun 98 Defrosted v1.6.1 Setup.exe** from the [Releases](../../releases) page and run it.
 
 - It installs for the current user only (no administrator rights needed), makes it your screensaver and opens Screen Saver Settings.
 - Windows may say "Windows protected your PC" because the installer isn't signed. Click **More info**, then **Run anyway**.
@@ -23,12 +23,19 @@ The [dist](dist) folder has the same files with PowerShell install scripts, if y
 - **Runs on Windows 10 and 11** full-screen at any resolution, including widescreen and 4K, keeping the picture's shape. The preview in Screen Saver Settings works again.
 - **Display Mode** lists every mode your graphics card offers. **Native (automatic)** always uses your screen's own resolution.
 - **Multiple displays:** main display only (the original), its own show on each display, or one big picture spanning them all, at each display's native resolution.
-- **Characters:** all scenes in turn (the original), or just one set: everyone together, angels, penguins, stars, teddy bears or holly.
+- **Characters:** tick any of angels, penguins, stars, teddy bears and holly. One character gets its own scene; several take turns between their own scenes and a mix of them (with all five ticked, the original).
 - **Background:** each scene's own (the original), any one of Christmas tree, ice, starry sky, red or black, or a random one for each scene.
 - **Splash screens:** skip the Zoo Software logo at start-up, and skip the dedication page when Settings opens.
 - **Change Every** can be typed in (10 to 999 seconds). **Snow** can be turned off completely.
 - **Music Volume** slider.
-- **Lower CPU use** (on by default): about 60 frames a second instead of as fast as possible, plus a much faster collision check between characters. CPU use drops from a whole core to about 15-20%.
+- **Lower CPU use** (always on): about 60 frames a second instead of as fast as possible, plus a much faster collision check between characters and fades between scenes that no longer busy-wait for the screen. CPU use drops from a whole core to about 15-20%. The little preview in Screen Saver Settings is paced too.
+
+## Changes in 1.6.1
+
+- Characters are now five tick boxes instead of a single list, so you can pick any mix of angels, penguins, stars, teddy bears and holly. One gives its own scene; several take turns between their own scenes and a scene mixing them. Holly now has a scene of its own in the rotation.
+- The Background choice "Matching" is now called "Original".
+- Lower CPU use is always on (no longer a setting), and now also covers the small preview in Screen Saver Settings (from a whole CPU core to about 2%).
+- Fades between scenes no longer keep the computer busy waiting for the screen (CPU use while scenes change: about 59% of a core to 25%).
 
 ## How it works
 
@@ -52,7 +59,7 @@ This patches [original/Festive Fun 98.scr](original) into `build/Festive Fun 98.
 .\installer\build_installer.ps1
 ```
 
-This builds `release\Festive Fun 98 Defrosted v1.6 Setup.exe`. The welcome page text is in [installer/welcome.txt](installer/welcome.txt).
+This builds `release\Festive Fun 98 Defrosted v1.6.1 Setup.exe`. The welcome page text is in [installer/welcome.txt](installer/welcome.txt).
 
 ## Credits and legal
 
