@@ -1,4 +1,4 @@
-# Builds "release\Festive Fun 98 Defrosted v1.6.1 Setup.exe" with the C# compiler that
+# Builds "release\Festive Fun 98 Defrosted v1.6.2 Setup.exe" with the C# compiler that
 # comes with Windows. Run tools\build.pl first if the patches have changed.
 # Edit welcome.txt to change the welcome screen text, then run this again.
 # -TestOut <file> builds a test copy instead: it installs to %TEMP%\FF98SetupTest
@@ -8,7 +8,7 @@ $ErrorActionPreference = 'Stop'
 $here = $PSScriptRoot
 $root = Split-Path $here -Parent
 $csc  = Join-Path $env:WINDIR 'Microsoft.NET\Framework\v4.0.30319\csc.exe'
-$out  = Join-Path $root 'release\Festive Fun 98 Defrosted v1.6.1 Setup.exe'
+$out  = Join-Path $root 'release\Festive Fun 98 Defrosted v1.6.2 Setup.exe'
 if ($TestOut) { $out = $TestOut }
 New-Item -ItemType Directory -Force (Split-Path $out) | Out-Null
 

@@ -49,6 +49,11 @@ entry_collide:    jmp near fast_collide       ; 0x57F082
 entry_mixpick:    jmp near hook_mixpick       ; 0x57F087
 entry_vbwait:     jmp near hook_vbwait        ; 0x57F08C
 entry_pvidle:     jmp near hook_pvidle        ; 0x57F091
+entry_swidth:     jmp near scaled_width       ; 0x57F096
+entry_count4:     jmp near count_holly        ; 0x57F09B
+entry_wander:     jmp near hook_wander        ; 0x57F0A0
+entry_sheight:    jmp near scaled_height      ; 0x57F0A5
+entry_wstart:     jmp near wander_start       ; 0x57F0AA
 
 ; ---- addresses in the original program --------------------------------------
 IAT_RegQueryValueExA  equ 0x46E1E8
@@ -86,21 +91,27 @@ TComboBox_GetItemIndex equ 0x426268   ; eax=Self -> eax
 TComboBox_SetItemIndex equ 0x426284   ; eax=Self, edx=Value
 
 ; components appended to the form resource, counted from the end
-IDX_gbSplash          equ 17
-IDX_chkSkipStartup    equ 16
-IDX_chkSkipSettings   equ 15
-IDX_gbDisplays        equ 14
-IDX_cbxDisplays       equ 13
-IDX_gbScene           equ 12
-IDX_chkAngels         equ 11       ; then Penguins 10, Stars 9, Teddy bears 8, Holly 7
-IDX_gbBackground      equ 6
-IDX_cbxBackground     equ 5
-IDX_gbVolume          equ 4
-IDX_lblVolOff         equ 3
-IDX_lblVolMax         equ 2
-IDX_tbVolume          equ 1
+IDX_gbSplash          equ 23
+IDX_chkSkipStartup    equ 22
+IDX_chkSkipSettings   equ 21
+IDX_gbDisplays        equ 20
+IDX_cbxDisplays       equ 19
+IDX_gbScene           equ 18
+IDX_chkAngels         equ 17       ; then Penguins 16, Stars 15, Teddy bears 14, Holly 13
+IDX_chkTogether       equ 12
+IDX_lblAmtFewer       equ 11
+IDX_lblAmtMore        equ 10
+IDX_tbAmount          equ 9
+IDX_chkWander         equ 8
+IDX_gbBackground      equ 7
+IDX_cbxBackground     equ 6
+IDX_gbVolume          equ 5
+IDX_lblVolOff         equ 4
+IDX_lblVolMax         equ 3
+IDX_tbVolume          equ 2
+IDX_btnDefaults       equ 1
 
-GROW                  equ 210          ; extra client height for the new groups
+GROW                  equ 257          ; extra client height for the new groups
 
 HKEY_CURRENT_USER     equ 0x80000001
 KEY_READ              equ 0x20019
@@ -163,6 +174,7 @@ hook_cfgcreate:
         call    TComboBox_SetItemIndex
 
         call    read_chars              ; Characters: the five checkboxes
+        push    edx                     ; and "Keep them together"
         push    esi
         push    edi
         mov     esi, eax
@@ -181,6 +193,14 @@ hook_cfgcreate:
         jb      .char
         pop     edi
         pop     esi
+        mov     eax, ebx
+        mov     edx, IDX_chkTogether
+        call    component_from_end
+        pop     edx
+        cmp     edx, 1
+        sete    dl
+        mov     ecx, [eax]
+        call    [ecx+VMT_SetChecked]
 
         call    read_background         ; Background choice
         push    eax
@@ -205,6 +225,25 @@ hook_cfgcreate:
         call    component_from_end
         pop     edx
         call    TTrackBar_SetPosition
+        call    read_amount             ; Number of characters 0..6 (default 3)
+        push    eax
+        mov     eax, ebx
+        mov     edx, IDX_tbAmount
+        call    component_from_end
+        pop     edx
+        call    TTrackBar_SetPosition
+        mov     edx, str_wander         ; Let them wander (default off)
+        call    read_dword
+        neg     eax
+        sbb     eax, eax
+        neg     eax
+        push    eax
+        mov     eax, ebx
+        mov     edx, IDX_chkWander
+        call    component_from_end
+        pop     edx
+        mov     ecx, [eax]
+        call    [ecx+VMT_SetChecked]
         mov     eax, ebx                ; Change Every: typable, 10..999 s,
         call    setup_change            ; greyed out when it can't apply
 
@@ -268,9 +307,163 @@ hook_reveal:
         call    move_down
         mov     eax, [ebx+F_btnCancel]
         call    move_down
+        call    place_defaults
 
         pop     ebx
         jmp     0x46A489
+
+; The bottom row on the options page: Info, Defaults, OK, Cancel, evenly
+; spaced across the groups' width. ebx = TfrmConfigure.
+CB_FINDSTRINGEXACT    equ 0x158
+place_defaults:
+        mov     eax, [ebx+F_btnInfo]
+        mov     edx, 15
+        call    TControl_SetLeft
+        mov     eax, [ebx+F_btnOK]
+        mov     edx, 179
+        call    TControl_SetLeft
+        mov     eax, [ebx+F_btnCancel]
+        mov     edx, 261
+        call    TControl_SetLeft
+        mov     eax, ebx
+        mov     edx, IDX_btnDefaults
+        call    component_from_end
+        push    eax
+        mov     dword [eax+F_CheckBox_OnClick], on_defaults
+        mov     [eax+F_CheckBox_OnClick+4], ebx
+        mov     edx, 97
+        call    TControl_SetLeft
+        mov     eax, [ebx+F_btnOK]
+        mov     edx, [eax+F_Top]
+        mov     eax, [esp]
+        call    TControl_SetTop
+        pop     eax
+        mov     dl, 1
+        jmp     TControl_SetVisible
+
+; =============================================================================
+; Defaults: every control back to what a freshly installed copy's Settings
+; window shows (nothing saved), as in 1998: the current screen mode selected
+; (the original's own fallback), Change Every 30, Speed and Snow in the
+; middle, an empty playlist with Random Play ticked, and every new option
+; at its "as in the original" setting. Nothing is saved until OK; Cancel
+; undoes it. eax = TfrmConfigure (OnClick, Self), edx = Sender.
+; =============================================================================
+on_defaults:
+        push    ebx
+        push    esi
+        push    edi
+        mov     ebx, eax
+        call    get_native              ; Display Mode: the current mode
+        mov     edi, mode_str
+        mov     eax, [dm_buf+108]
+        call    put_uint
+        mov     dword [edi], ' x '
+        add     edi, 3
+        mov     eax, [dm_buf+112]
+        call    put_uint
+        mov     byte [edi], 0
+        mov     eax, [ebx+F_cbxDisplayMode]
+        call    TWinControl_GetHandle
+        push    mode_str
+        push    -1
+        push    CB_FINDSTRINGEXACT
+        push    eax
+        call    [p_SendMessageA]
+        mov     edx, eax                ; -1 if it isn't listed, as the
+        mov     eax, [ebx+F_cbxDisplayMode] ; original would leave it
+        call    TComboBox_SetItemIndex
+
+        mov     eax, [ebx+F_updnChange] ; Change Every 30 seconds
+        mov     edx, 30
+        call    TUpDown_SetPosition
+        mov     eax, [ebx+F_tbSpeed]    ; Speed in the middle
+        mov     edx, 2
+        call    TTrackBar_SetPosition
+        mov     eax, [ebx+F_tbSnow]     ; Snow in the middle (Snow 2)
+        mov     edx, 3
+        call    TTrackBar_SetPosition
+        mov     eax, [ebx+F_lbPlaylist] ; an empty playlist
+        mov     eax, [eax+0x1EC]        ; Items
+        mov     edx, [eax]
+        call    [edx+0x40]              ; Clear
+        mov     eax, [ebx+F_chkRandomPlay]
+        mov     dl, 1
+        mov     ecx, [eax]
+        call    [ecx+VMT_SetChecked]
+
+        mov     esi, IDX_chkSkipStartup ; both splash screens shown
+        call    .uncheck
+        mov     esi, IDX_chkSkipSettings
+        call    .uncheck
+        mov     esi, IDX_chkTogether
+        call    .uncheck
+        mov     esi, IDX_chkWander
+        call    .uncheck
+        mov     esi, IDX_chkAngels      ; every character
+.chars: mov     eax, ebx
+        mov     edx, esi
+        call    component_from_end
+        mov     dl, 1
+        mov     ecx, [eax]
+        call    [ecx+VMT_SetChecked]
+        dec     esi
+        cmp     esi, IDX_chkAngels-4
+        jae     .chars
+        mov     eax, ebx                ; main display only
+        mov     edx, IDX_cbxDisplays
+        call    component_from_end
+        xor     edx, edx
+        call    TComboBox_SetItemIndex
+        mov     eax, ebx                ; Original background
+        mov     edx, IDX_cbxBackground
+        call    component_from_end
+        xor     edx, edx
+        call    TComboBox_SetItemIndex
+        mov     eax, ebx                ; the original number of characters
+        mov     edx, IDX_tbAmount
+        call    component_from_end
+        mov     edx, 3
+        call    TTrackBar_SetPosition
+        mov     eax, ebx                ; music at full volume
+        mov     edx, IDX_tbVolume
+        call    component_from_end
+        mov     edx, 10
+        call    TTrackBar_SetPosition
+
+        mov     eax, ebx
+        call    update_change_enabled
+        pop     edi
+        pop     esi
+        pop     ebx
+        ret
+
+.uncheck:
+        mov     eax, ebx
+        mov     edx, esi
+        call    component_from_end
+        xor     edx, edx
+        mov     ecx, [eax]
+        jmp     [ecx+VMT_SetChecked]
+
+; eax = value, edi = where to write its decimal digits -> edi past them
+put_uint:
+        push    ebx
+        mov     ecx, 10
+        xor     ebx, ebx
+.div:   xor     edx, edx
+        div     ecx
+        push    edx
+        inc     ebx
+        test    eax, eax
+        jnz     .div
+.out:   pop     eax
+        add     al, '0'
+        stosb
+        dec     ebx
+        jnz     .out
+        pop     ebx
+        ret
 
 move_down:                              ; eax = control
         mov     edx, [eax+F_Top]
@@ -315,10 +508,17 @@ hook_save:
         mov     edx, str_multi
         call    write_flag
 
-        mov     eax, ebx                ; Characters
+        mov     eax, ebx                ; Characters, "Keep them together"
         call    dialog_chars
+        push    edx
         mov     ecx, eax
         mov     edx, str_chars
+        call    write_flag
+        pop     edx
+        xor     ecx, ecx
+        cmp     edx, 1
+        sete    cl
+        mov     edx, str_together
         call    write_flag
 
         mov     eax, ebx
@@ -338,6 +538,22 @@ hook_save:
         call    component_from_end
         mov     ecx, [eax+F_TrackBar_Position]
         mov     edx, str_volume
+        call    write_flag
+
+        mov     eax, ebx                ; Number of characters
+        mov     edx, IDX_tbAmount
+        call    component_from_end
+        mov     ecx, [eax+F_TrackBar_Position]
+        mov     edx, str_amount
+        call    write_flag
+
+        mov     eax, ebx                ; Let them wander
+        mov     edx, IDX_chkWander
+        call    component_from_end
+        mov     ecx, [eax]
+        call    [ecx+VMT_GetChecked]
+        movzx   ecx, al
+        mov     edx, str_wander
         call    write_flag
 
         mov     eax, [ebx+F_cbxDisplayMode] ; Display Mode: Native?
@@ -512,12 +728,14 @@ hook_mousemove:
 ; =============================================================================
 ; Characters. "Characters" (REG_DWORD) is a mask of the ticked characters:
 ;   bit 0 angels   1 penguins   2 stars   3 teddy bears   4 holly
-; How they are shown follows from how many are ticked: one character shows
-; only its own scene; several take turns between their own scenes and the
-; mixed scene with only the ticked characters (all five: the original).
+; "Together" (REG_DWORD, 0/1, "Keep them together in one scene"): only the
+; mixed scene, with just the ticked characters, which never changes.
+; Otherwise how they are shown follows from how many are ticked: one character
+; shows only its own scene; several take turns between their own scenes and
+; the mixed scene with only the ticked characters (all five: the original).
 ; (An older "Show" value, from a version with a "Show them" list, is ignored.)
 ; Without "Characters" the older single "Scene" choice is converted:
-;   0 all (changing), 1 everyone together -> all five
+;   0 all (changing) -> all five   1 everyone together -> all five, together
 ;   2..6 angels, penguins, stars, teddy bears, holly -> that one
 ; With several scenes the program changes between them at random as it
 ; always did; with just one it starts on it (after the logo, unless "Skip at
@@ -663,17 +881,31 @@ read_chars:
         cmp     eax, -1
         je      .convert
         and     eax, 31
-        jnz     show_for_mask
+        jnz     .have
         mov     eax, 31                 ; none ticked: all of them
+.have:  push    eax
+        mov     edx, str_together
+        xor     ecx, ecx
+        call    read_dword_def
+        mov     ecx, eax
+        pop     eax
         jmp     show_for_mask
 .convert:                               ; from the older "Scene" choice
         call    read_scene
+        xor     ecx, ecx
+        cmp     eax, 1                  ; "Everyone together"
+        sete    cl
         movzx   eax, byte [old_scene_chars+eax]
         jmp     show_for_mask
 
-; eax = mask -> eax = mask, edx = "Show": one character shows only its own
-; scene (0); several take turns between their own scenes and a mix of them (2).
+; eax = mask, ecx = "Keep them together" -> eax = mask, edx = "Show":
+; together, only the mixed scene with the ticked characters (1); otherwise one
+; character shows only its own scene (0), several take turns between their own
+; scenes and a mix of them (2).
 show_for_mask:
+        mov     edx, 1
+        test    ecx, ecx
+        jnz     .done
         push    eax
         call    popcount
         xor     edx, edx
@@ -681,7 +913,7 @@ show_for_mask:
         je      .one
         mov     edx, 2
 .one:   pop     eax
-        ret
+.done:  ret
 
 ; -> eax = the older "Scene" setting 0..6 (anything else counts as 0)
 read_scene:
@@ -693,7 +925,7 @@ read_scene:
 .ok:    ret
 
 ; eax = TfrmConfigure -> eax = the ticked characters' mask, edx = "Show"
-; for it (0 or 2). Preserves ebx, esi, edi, ebp.
+; for them and "Keep them together" (0, 1 or 2). Preserves ebx, esi, edi, ebp.
 dialog_chars:
         push    ebx
         push    esi
@@ -713,6 +945,12 @@ dialog_chars:
 .skip:  inc     edi
         cmp     edi, 5
         jb      .each
+        mov     eax, ebx
+        mov     edx, IDX_chkTogether
+        call    component_from_end
+        mov     ecx, [eax]
+        call    [ecx+VMT_GetChecked]
+        movzx   ecx, al
         mov     eax, esi
         call    show_for_mask
         pop     edi
@@ -771,6 +1009,9 @@ CHANGE_MIN            equ 10
 CHANGE_MAX            equ 999
 F_lblLess             equ 0x33C
 F_tbSnow              equ 0x340
+F_tbSpeed             equ 0x330
+F_lbPlaylist          equ 0x30C
+F_chkRandomPlay       equ 0x320
 TTrackBar_SetMax      equ 0x464624     ; eax=Self, edx=Value
 TTrackBar_SetPosition equ 0x4645F4
 TLabel_SetCaption     equ 0x42D75C     ; eax=Self, edx=AnsiString
@@ -841,6 +1082,11 @@ setup_change:
         dec     esi
         cmp     esi, IDX_chkAngels-4
         jae     .wire
+        mov     eax, ebx                ; "Keep them together"
+        mov     edx, IDX_chkTogether
+        call    component_from_end
+        mov     dword [eax+F_CheckBox_OnClick], on_choice_changed
+        mov     [eax+F_CheckBox_OnClick+4], ebx
         mov     eax, ebx                ; and "Skip at start-up"
         mov     edx, IDX_chkSkipStartup
         call    component_from_end
@@ -1094,7 +1340,135 @@ apply_volume:
 ; displays) that overhead took most of each frame. Same pairs, same order,
 ; same tests and calls; only the list reads are direct.
 ; =============================================================================
+; Faster still (1.6.2): the original pair test (0x454AD8) rebuilds both
+; rectangles for every corner it checks. Once a frame, the switched-on
+; characters are listed (in list order) with their rectangles, and only pairs
+; whose rectangles are within 2 pixels of each other get the original checks
+; and pair test, which can only be true for overlapping rectangles. The pairs
+; are still visited in the original order. A bump reaction (stars, penguins)
+; only moves the two characters involved and swaps their places in the list,
+; so their two entries are refreshed after each one. Lists longer than
+; RECT_CAP use the loop below unchanged.
+RECT_CAP              equ 4096
 fast_collide:
+        mov     eax, [ebx+0x14]         ; GameWorld.Sprites (TList)
+        mov     ecx, [eax+8]
+        cmp     ecx, RECT_CAP
+        ja      fast_collide_plain
+        xor     edx, edx
+        xor     esi, esi
+.coll:  cmp     edx, ecx
+        jae     .listed
+        call    get_sprite
+        cmp     byte [eax+4], 0         ; switched on?
+        je      .skip
+        mov     [act_idx+esi*4], edx
+        push    ecx
+        call    cache_rect
+        pop     ecx
+        inc     esi
+.skip:  inc     edx
+        jmp     .coll
+.listed:
+        mov     [act_n], esi
+        mov     dword [esp], 1          ; a
+.outer: mov     eax, [esp]
+        cmp     eax, [act_n]
+        jae     .done
+        mov     dword [esp+4], 0        ; b = 0 .. a-1
+.inner: mov     eax, [esp+4]
+        cmp     eax, [esp]
+        jae     .next_a
+        mov     ecx, [esp]
+        mov     ecx, [act_idx+ecx*4]
+        shl     ecx, 4
+        add     ecx, rect_cache         ; rectangle i
+        mov     edx, [act_idx+eax*4]
+        shl     edx, 4
+        add     edx, rect_cache         ; rectangle j
+        mov     eax, [ecx+8]
+        add     eax, 2
+        cmp     eax, [edx]
+        jl      .next_b
+        mov     eax, [edx+8]
+        add     eax, 2
+        cmp     eax, [ecx]
+        jl      .next_b
+        mov     eax, [ecx+12]
+        add     eax, 2
+        cmp     eax, [edx+4]
+        jl      .next_b
+        mov     eax, [edx+12]
+        add     eax, 2
+        cmp     eax, [ecx+4]
+        jl      .next_b
+        mov     edx, [esp+4]            ; close: the original checks
+        mov     edx, [act_idx+edx*4]
+        call    get_sprite
+        mov     ebp, eax                ; sprite j
+        mov     edx, [esp]
+        mov     edx, [act_idx+edx*4]
+        call    get_sprite              ; sprite i
+        cmp     word [eax+0x62], 0
+        jne     .test
+        cmp     word [ebp+0x62], 0
+        je      .next_b
+.test:  mov     edx, ebp
+        call    0x454AD8                ; do they overlap?
+        test    al, al
+        je      .next_b
+        mov     edx, [esp+4]
+        mov     edx, [act_idx+edx*4]
+        call    get_sprite
+        mov     ebp, eax                ; sprite j
+        mov     edx, [esp]
+        mov     edx, [act_idx+edx*4]
+        call    get_sprite
+        mov     ecx, eax                ; sprite i
+        mov     edx, ebp
+        mov     eax, [ebp+0x64]
+        inc     dword [collide_count]
+        call    [ebp+0x60]              ; sprite j's OnCollide(j, i)
+        mov     edx, [esp]
+        mov     edx, [act_idx+edx*4]
+        call    cache_rect
+        mov     edx, [esp+4]
+        mov     edx, [act_idx+edx*4]
+        call    cache_rect
+.next_b:
+        inc     dword [esp+4]
+        jmp     .inner
+.next_a:
+        inc     dword [esp]
+        jmp     .outer
+.done:  jmp     0x4531C6
+
+; ebx = GameWorld, edx = list index: rect_cache[index] = the sprite's left,
+; top, right, bottom (rounded). Preserves all but eax and ecx.
+cache_rect:
+        push    edi
+        push    edx
+        call    get_sprite
+        mov     edi, edx
+        shl     edi, 4
+        add     edi, rect_cache
+        push    eax
+        fld     qword [eax+0x90]
+        fistp   dword [edi]
+        fld     qword [eax+0xA0]
+        fistp   dword [edi+4]
+        call    0x4541DC                ; width
+        add     eax, [edi]
+        mov     [edi+8], eax
+        pop     eax
+        call    0x454194                ; height
+        add     eax, [edi+4]
+        mov     [edi+12], eax
+        pop     edx
+        pop     edi
+        ret
+
+fast_collide_plain:
         mov     eax, [ebx+0x14]         ; GameWorld.Sprites (TList)
         mov     esi, [eax+8]
         dec     esi
@@ -1206,6 +1580,193 @@ pace_frame:
         add     [next_due], eax
         popad
         ret
+
+; =============================================================================
+; Number of characters. Each scene tries far more characters than fit (width/2
+; for most scenes, width/4 for holly) at random places. The overlap check
+; (0x457644..0x45819F) gives each up to 10 spots and throws it away if it
+; still overlaps an earlier one, kept or not, so the screen always fills to
+; about the same number. "Amount" (REG_DWORD 0..6, default 3) changes the
+; room each character needs instead: inside that check only (44 calls), the
+; widths and heights are scaled by sqrt(100/p) for p = 40, 55, 75, 100, 125,
+; 150, 200 per cent, so about p per cent as many fit. At 100 they are the
+; originals. Holly tries too few to fill a smaller spacing, so above 100 it
+; also tries p per cent as many.
+; =============================================================================
+
+; -> eax = the "Amount" setting 0..6. Preserves ebx, esi, edi, ebp.
+read_amount:
+        mov     edx, str_amount
+        mov     ecx, 3
+        call    read_dword_def
+        cmp     eax, 6
+        jbe     .ok
+        mov     eax, 3
+.ok:    ret
+
+; Loads amount_pct and amount_k once. Preserves all registers.
+load_amount:
+        cmp     byte [amount_loaded], 0
+        jne     .done
+        pushad
+        call    read_amount
+        mov     ecx, [amount_table+eax*4]
+        mov     [amount_pct], ecx
+        mov     ecx, [space_table+eax*4]
+        mov     [amount_k], ecx
+        mov     byte [amount_loaded], 1
+        popad
+.done:  ret
+
+; In place of call 0x4541DC / 0x454194 (eax = sprite -> its width / height)
+; inside the overlap check. Like those, changes only eax and edx.
+scaled_width:
+        call    0x4541DC
+        jmp     scale_size
+scaled_height:
+        call    0x454194
+scale_size:
+        call    load_amount
+        cmp     dword [amount_k], 1000
+        je      .done
+        push    ecx
+        imul    eax, [amount_k]
+        xor     edx, edx
+        mov     ecx, 1000
+        div     ecx
+        pop     ecx
+.done:  ret
+
+; Holly, in place of: mov eax,[edi+4] / mov ebp,[eax+0x60] / shr ebp,2
+count_holly:
+        mov     eax, [edi+4]
+        mov     ebp, [eax+0x60]
+        shr     ebp, 2
+        call    load_amount
+        mov     eax, [amount_pct]
+        cmp     eax, 100
+        jbe     .done
+        push    edx
+        imul    eax, ebp
+        mov     ecx, 100
+        xor     edx, edx
+        div     ecx
+        mov     ebp, eax
+        pop     edx
+.done:  ret
+
+; =============================================================================
+; Let them wander. Every moving sprite goes through one movement routine
+; (0x4550D0: Self=ebx, the elapsed milliseconds since its last move at
+; [esp+8]). With "Wander" (REG_DWORD 0/1, default off) each character now and
+; then (on average every WANDER_MS) reverses its direction across or up and
+; down. The original already lets teddy bears and snowflakes drift at random
+; across the screen; snow is left alone, and so is the stars' up-and-down
+; bounce, which has its own gravity.
+; =============================================================================
+; Loads wander_on once. Preserves all registers.
+load_wander:
+        cmp     byte [wander_loaded], 0
+        jne     .done
+        pushad
+        mov     edx, str_wander
+        call    read_dword
+        test    eax, eax
+        setnz   byte [wander_on]
+        mov     byte [wander_loaded], 1
+        popad
+.done:  ret
+
+; Angels and the mixed scene never move by themselves in the original: they
+; hover while the view drifts. With Wander on, each one starts drifting in a
+; random direction at about half holly's speed, and gets holly's handler
+; (0x458B84), which bounces any character off the edges of its scene's
+; picture. Called in place of the overlap check in those two builders
+; (0x4584DB, 0x458688): eax = scene, edx = the new character.
+HOLLY_HANDLER         equ 0x458B84
+wander_start:
+        call    load_wander
+        cmp     byte [wander_on], 0
+        je      0x457644
+        pushad
+        mov     ebx, edx
+        mov     esi, eax
+        mov     dword [ebx+0x68], HOLLY_HANDLER
+        mov     [ebx+0x6C], esi
+        mov     eax, 2
+        call    0x402ABC                ; System.Random
+        inc     eax
+        mov     [ebx+0x98], al          ; left or right
+        mov     eax, 2
+        call    0x402ABC
+        inc     eax
+        mov     [ebx+0xA8], al          ; up or down
+        call    wander_speed
+        mov     edx, eax
+        mov     eax, [ebx+0x9C]
+        call    0x454060                ; set the speed across
+        call    wander_speed
+        mov     edx, eax
+        mov     eax, [ebx+0xAC]
+        call    0x454060                ; and up and down
+        popad
+        jmp     0x457644
+
+; esi = scene -> eax = Random(10) + (Speed + 1) x 10
+wander_speed:
+        mov     eax, 10
+        call    0x402ABC
+        mov     edx, [esi+0x14]
+        inc     edx
+        imul    edx, edx, 10
+        add     eax, edx
+        ret
+
+WANDER_MS             equ 5000
+SNOW_HANDLER          equ 0x4565C8
+STAR_HANDLER          equ 0x459414
+
+hook_wander:
+        call    load_wander
+        cmp     byte [wander_on], 0
+        je      .orig
+        pushad
+        mov     eax, [ebx+0x68]         ; the sprite's own per-move handler
+        cmp     eax, SNOW_HANDLER
+        je      .done
+        mov     ecx, [esp+32+8]         ; elapsed ms
+        test    ecx, ecx
+        jle     .done
+        cmp     ecx, 1000
+        jbe     .chance
+        mov     ecx, 1000
+.chance:
+        push    ecx
+        mov     eax, WANDER_MS
+        call    0x402ABC                ; System.Random
+        pop     ecx
+        cmp     eax, ecx
+        jae     .done                   ; not this time
+        mov     eax, 2
+        call    0x402ABC                ; which way: 0 across, 1 up/down
+        test    eax, eax
+        jz      .across
+        cmp     dword [ebx+0x68], STAR_HANDLER
+        je      .across                 ; stars keep their bounce
+        lea     ecx, [ebx+0xA8]
+        jmp     .flip
+.across:
+        lea     ecx, [ebx+0x98]
+.flip:  mov     al, [ecx]
+        cmp     al, 1
+        je      .rev
+        cmp     al, 2
+        jne     .done                   ; not moving that way
+.rev:   xor     al, 3                   ; 1 <-> 2
+        mov     [ecx], al
+.done:  popad
+.orig:  cmp     byte [ebx+0x98], 0      ; replaced instruction
+        jmp     0x45511C
 
 ; Palette fades (0x453B60): before each step the original keeps asking
 ; DirectDraw whether the screen is in its vertical blank, in a tight loop (and
@@ -2051,6 +2612,10 @@ str_stes:           db 'SetThreadExecutionState', 0
 str_multi:          db 'Multi Display', 0
 str_scene:          db 'Scene', 0
 str_chars:          db 'Characters', 0
+str_together:       db 'Together', 0
+str_amount:         db 'Amount', 0
+str_wander:         db 'Wander', 0
+mode_str:           times 24 db 0
 str_background:     db 'Background', 0
 str_volume:         db 'Music Volume', 0
 str_native:         db 'Native Mode', 0
@@ -2257,11 +2822,20 @@ rd_default:         dd 0
 bg_loaded:          db 0
 cpu_ready:          db 0
 low_cpu:            db 0
+amount_loaded:      db 0
+wander_loaded:      db 0
+wander_on:          db 0
+                    align 4
+amount_pct:         dd 100
+amount_k:           dd 1000
+space_table:        dd 1600, 1350, 1150, 1000, 894, 816, 707
+amount_table:       dd 40, 55, 75, 100, 125, 150, 200
 align 4
 period_fp:          dd 4267
 next_due:           dd 0
 frame_sig:          db 'FF98FRAMES', 0
 frame_count:        dd 0
+act_n:              dd 0
 collide_count:      dd 0
 native_w:           dd 0
 native_h:           dd 0
@@ -2275,3 +2849,5 @@ base_ini:           times MAXP db 0
 tmp_dir:            times MAXP db 0
 tmp_ini:            times MAXP+32 db 0
 cmd_buf:            times MAXP+16 db 0
+act_idx:            times RECT_CAP dd 0
+rect_cache:         times RECT_CAP*4 dd 0

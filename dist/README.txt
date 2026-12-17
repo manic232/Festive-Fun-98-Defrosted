@@ -43,9 +43,18 @@ Characters :
   One character      - its own scene, which never changes
   Several            - their own scenes and a scene with them all mixed,
                        in turn
-  With everything ticked this is the original rotation, plus Holly's own
+  Keep them together in one scene (tick box): only the scene with the ticked
+  characters all mixed together, which never changes.
+  With everything ticked (and the box unticked) this is the original rotation, plus Holly's own
   scene (the original only showed it behind the opening logo). The logo still shows
   first unless "Skip at start-up" is ticked.
+  Fewer ... More (slider): how many characters are on screen, from about
+  two in five of the original number to twice as many. The middle is the
+  original. (Each scene fills the screen as far as its characters fit without
+  overlapping; this changes how much room each one needs.)
+  Let them wander (tick box): now and then each character changes direction,
+  and angels and the mixed scene, which only hover in the original, drift
+  about too. Off by default.
 Background :
   Original                                 - each scene's own, as in 1998
   Christmas tree, Ice, Starry sky, Red,    - that background behind any
@@ -57,6 +66,11 @@ Background :
 
 Music Volume: Off to Max (the original was always at full volume). It sets
 Festive Fun's own volume, as shown in Windows' Volume mixer.
+Defaults (button): puts every setting back to how a freshly installed copy
+shows it, as in 1998: your current screen mode, Change Every 30, Speed and
+Snow in the middle, an empty playlist with Random Play ticked, both splash
+screens shown, and every new option as in the original. Nothing is saved
+until you click OK; Cancel undoes it.
 Lower CPU use (always on, no setting needed):
   Draws about 60 frames a second, as the original did on 1998 screens, and
   rests in between, instead of drawing as fast as the computer can. The
