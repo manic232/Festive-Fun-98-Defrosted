@@ -45,8 +45,10 @@ Characters :
                        in turn
   Keep them together in one scene (tick box): only the scene with the ticked
   characters all mixed together, which never changes.
-  With everything ticked (and the box unticked) this is the original rotation, plus Holly's own
-  scene (the original only showed it behind the opening logo). The logo still shows
+  Holly's own scene (the holly on black from behind the opening logo) is
+  only used when Holly is the one character ticked; with others, the holly
+  joins the mixed scene, as in the original. With everything ticked (and the
+  box unticked) this is exactly the original rotation. The logo still shows
   first unless "Skip at start-up" is ticked.
   Fewer ... More (slider): how many characters are on screen, from about
   two in five of the original number to twice as many. The middle is the

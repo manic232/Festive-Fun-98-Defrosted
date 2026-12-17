@@ -8,7 +8,7 @@ Festive Fun '98 was a free screensaver for Windows 95 and 98. Teddy bears with b
 
 ## Download and install
 
-Get **Festive Fun 98 Defrosted v1.6.2 Setup.exe** from the [Releases](../../releases) page and run it.
+Get **Festive Fun 98 Defrosted v1.6.3 Setup.exe** from the [Releases](../../releases) page and run it.
 
 - It installs for the current user only (no administrator rights needed), makes it your screensaver and opens Screen Saver Settings.
 - Windows may say "Windows protected your PC" because the installer isn't signed. Click **More info**, then **Run anyway**.
@@ -23,13 +23,17 @@ The [dist](dist) folder has the same files with PowerShell install scripts, if y
 - **Runs on Windows 10 and 11** full-screen at any resolution, including widescreen and 4K, keeping the picture's shape. The preview in Screen Saver Settings works again.
 - **Display Mode** lists every mode your graphics card offers. **Native (automatic)** always uses your screen's own resolution.
 - **Multiple displays:** main display only (the original), its own show on each display, or one big picture spanning them all, at each display's native resolution.
-- **Characters:** tick any of angels, penguins, stars, teddy bears and holly. One character gets its own scene; several take turns between their own scenes and a mix of them (with all five ticked, the original). Or tick **Keep them together in one scene** to have just the mix, all the time. A **Fewer ... More** slider sets how many are on screen (the middle is the original), and **Let them wander** makes them change direction now and then.
+- **Characters:** tick any of angels, penguins, stars, teddy bears and holly. One character gets its own scene; several take turns between their own scenes and a mix of them (with all five ticked, exactly the original). Holly on its own gets the holly scene from behind the opening logo; with others it joins the mix. Or tick **Keep them together in one scene** to have just the mix, all the time. A **Fewer ... More** slider sets how many are on screen (the middle is the original), and **Let them wander** makes them change direction now and then.
 - **Background:** each scene's own (the original), any one of Christmas tree, ice, starry sky, red or black, or a random one for each scene.
 - **Splash screens:** skip the Zoo Software logo at start-up, and skip the dedication page when Settings opens.
 - **Change Every** can be typed in (10 to 999 seconds). **Snow** can be turned off completely.
 - **Music Volume** slider.
 - **Defaults** button: everything back to how a freshly installed copy has it, as in 1998 (saved only when you click OK).
 - **Lower CPU use** (always on): about 60 frames a second instead of as fast as possible, plus a much faster collision check between characters and fades between scenes that no longer busy-wait for the screen. CPU use drops from a whole core to about 15-20%. The little preview in Screen Saver Settings is paced too.
+
+## Changes in 1.6.3
+
+- Holly's own scene (the holly on black from behind the opening logo) no longer joins the rotation when other characters are ticked, as in the 1998 original; holly then appears in the mixed scene. Ticking Holly alone still gives its own scene. With all five ticked (the default), the rotation is exactly the original's again.
 
 ## Changes in 1.6.2
 
@@ -68,7 +72,7 @@ This patches [original/Festive Fun 98.scr](original) into `build/Festive Fun 98.
 .\installer\build_installer.ps1
 ```
 
-This builds `release\Festive Fun 98 Defrosted v1.6.2 Setup.exe`. The welcome page text is in [installer/welcome.txt](installer/welcome.txt).
+This builds `release\Festive Fun 98 Defrosted v1.6.3 Setup.exe`. The welcome page text is in [installer/welcome.txt](installer/welcome.txt).
 
 ## Credits and legal
 

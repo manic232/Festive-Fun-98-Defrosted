@@ -733,6 +733,9 @@ hook_mousemove:
 ; Otherwise how they are shown follows from how many are ticked: one character
 ; shows only its own scene; several take turns between their own scenes and
 ; the mixed scene with only the ticked characters (all five: the original).
+; Holly's own scene (the one behind the start-up logo) is only used when
+; holly is the one character ticked: the original never rotates to it, and
+; with others ticked holly appears in the mixed scene, as it always did.
 ; (An older "Show" value, from a version with a "Show them" list, is ignored.)
 ; Without "Characters" the older single "Scene" choice is converted:
 ;   0 all (changing) -> all five   1 everyone together -> all five, together
@@ -859,6 +862,11 @@ load_scenes:
 .own:   xor     ecx, ecx
 .each:  bt      ebx, ecx
         jnc     .skip
+        cmp     ecx, 4                  ; holly: its own scene only when it is
+        jne     .add                    ; the one character ticked (the original
+        cmp     ebx, 16                 ; shows it only behind the start-up logo;
+        jne     .skip                   ; holly is in the mixed scene)
+.add:
         movzx   eax, byte [own_scene+ecx]
         mov     [scene_list+esi*4], eax
         inc     esi

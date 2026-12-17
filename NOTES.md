@@ -191,3 +191,4 @@
     | Penguins, More | 24–29 % |
     | Mixed, More + wander | 24–25 % |
     | Holly, More + wander | 44–47 % (twice the sprigs to draw) |
+- **Holly's own scene and the rotation (after 1.6.2).** The original's next-scene choice (0x4575DF) and its random first scene (0x4566CA) both pick Random(6) and reject scene 2, holly's, which it shows only behind the start-up logo; holly sprigs do appear in the mixed scene (picture 1 of Random(5) at 0x458374). `load_scenes` now leaves holly's own scene out of the list unless holly is the only character ticked, so all five ticked is exactly the original rotation, and holly with others appears in the mix. Preview check: 12 starts with all five and 12 with penguins + holly never began on holly's own scene (94–96 % black); holly alone always did.
