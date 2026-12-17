@@ -1,0 +1,64 @@
+# Festive Fun '98 Defrosted
+
+**Festive Fun '98**, the 1998 Christmas screensaver by Zoo Software Solutions, thawed out to run on Windows 10 and 11.
+
+![Teddy bears, angels, smiling stars and penguins from Festive Fun '98](docs/scenes.png)
+
+Festive Fun '98 was a free screensaver for Windows 95 and 98. Teddy bears with balloons, angels, penguins and smiling stars drift over festive backgrounds while snow falls, with your own MIDI Christmas music playing. On modern Windows it shows only a black screen. This project patches the original program so it runs again, and adds a few options. Everything else is the original program, exactly as it was.
+
+## Download and install
+
+Get **Festive Fun 98 Defrosted v1.6 Setup.exe** from the [Releases](../../releases) page and run it.
+
+- It installs for the current user only (no administrator rights needed), makes it your screensaver and opens Screen Saver Settings.
+- Windows may say "Windows protected your PC" because the installer isn't signed. Click **More info**, then **Run anyway**.
+- To remove it, go to **Settings > Apps > Installed apps** and uninstall **Festive Fun '98 Defrosted**.
+
+The [dist](dist) folder has the same files with PowerShell install scripts, if you'd rather not use the installer (see [dist/README.txt](dist/README.txt)).
+
+## What's new
+
+![The Settings page, with the new options at the bottom](docs/settings.png)
+
+- **Runs on Windows 10 and 11** full-screen at any resolution, including widescreen and 4K, keeping the picture's shape. The preview in Screen Saver Settings works again.
+- **Display Mode** lists every mode your graphics card offers. **Native (automatic)** always uses your screen's own resolution.
+- **Multiple displays:** main display only (the original), its own show on each display, or one big picture spanning them all, at each display's native resolution.
+- **Characters:** all scenes in turn (the original), or just one set: everyone together, angels, penguins, stars, teddy bears or holly.
+- **Background:** each scene's own (the original), any one of Christmas tree, ice, starry sky, red or black, or a random one for each scene.
+- **Splash screens:** skip the Zoo Software logo at start-up, and skip the dedication page when Settings opens.
+- **Change Every** can be typed in (10 to 999 seconds). **Snow** can be turned off completely.
+- **Music Volume** slider.
+- **Lower CPU use** (on by default): about 60 frames a second instead of as fast as possible, plus a much faster collision check between characters. CPU use drops from a whole core to about 15-20%.
+
+## How it works
+
+The original `Festive Fun 98.scr` (a Delphi 4 program) is patched rather than rewritten:
+
+- Full-screen drawing goes through [cnc-ddraw](https://github.com/FunkyFr3sh/cnc-ddraw) by FunkyFr3sh (MIT licence), shipped as `FF98DD.DLL`, which replaces the old DirectDraw display modes with modern scaled rendering.
+- Small changes to the original code are written in assembly in [patches/](patches): a few in-place edits ([02_hooks.asm](patches/02_hooks.asm)) that jump to new code in an added section ([cave.asm](patches/cave.asm)). New Settings controls are added to the original form resource.
+- [NOTES.md](NOTES.md) is the reverse-engineering log: what goes wrong on modern Windows, every patch and how each was tested.
+
+## Building
+
+Needs Windows, Perl (Git for Windows includes it) and the .NET Framework C# compiler that comes with Windows. NASM is included in [tools/nasm](tools/nasm).
+
+```
+perl tools/build.pl
+```
+
+This patches [original/Festive Fun 98.scr](original) into `build/Festive Fun 98.scr`. Copy it into `dist/` to update the install scripts' copy. Then, in PowerShell:
+
+```powershell
+.\installer\build_installer.ps1
+```
+
+This builds `release\Festive Fun 98 Defrosted v1.6 Setup.exe`. The welcome page text is in [installer/welcome.txt](installer/welcome.txt).
+
+## Credits and legal
+
+- **This project's own code** (the patches, build tools, install scripts and installer) is under the MIT licence in [LICENSE](LICENSE). That licence does not cover the original program, cnc-ddraw or NASM, which keep their own terms below.
+- **Festive Fun '98** is © 1998 Zoo Software Solutions. The original program and its readme are in [original/](original) because the patches are applied to it.
+- **cnc-ddraw** © FunkyFr3sh, MIT licence ([dist/FF98DD (cnc-ddraw) LICENSE.txt](dist/FF98DD%20(cnc-ddraw)%20LICENSE.txt)).
+- **NASM**, BSD licence ([tools/nasm/LICENSE](tools/nasm/LICENSE)).
+
+This is a free, unofficial fan project. It is not made, supported or endorsed by Zoo Software Solutions or any later owner of Festive Fun '98, and it must not be sold. If you hold the rights to Festive Fun '98 and would like it taken down, please [open an issue](../../issues) and it will be removed.

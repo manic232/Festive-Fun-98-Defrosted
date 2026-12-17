@@ -1,0 +1,18 @@
+# Welcome to Festive Fun '98 Defrosted
+Festive Fun '98 is a Christmas screensaver made by Zoo Software Solutions in 1998 for Windows 95 and 98. Teddy bears with balloons, angels, penguins and smiling stars drift over festive backgrounds while snow falls, and it can play your own Christmas music too.
+
+# Why this version exists
+I used Festive Fun '98 every Christmas in the late 90s, and it holds a lot of happy memories for me. It was never updated, and on modern Windows it just shows a black screen. Festive Fun '98 Defrosted thaws it out and brings it back to life on Windows 10 and 11, so it can be enjoyed again and shared with family and friends.
+
+# What's changed
+- It runs full-screen on Windows 10 and 11 at any resolution, including widescreen and 4K, keeping the picture's shape.
+- The preview in Screen Saver Settings works again.
+- Two new options in its Settings let you skip the Zoo Software logo when the screensaver starts, and skip the dedication page when Settings opens.
+- You can choose which characters to show (angels, penguins, stars, teddy bears, holly, or everyone together) instead of changing scene every few seconds, and put them on any of the backgrounds.
+- The "Change Every" time can be typed in, from 10 seconds up, and the snow can be turned off completely.
+- If you have more than one display, it can now run on all of them: its own show on each display, or one big picture spanning them all, at each display's native resolution.
+- New options: a music volume control, a "Native" display mode that always matches your screen, a random background for each scene, and lower CPU use.
+Everything else is the original program, exactly as it was.
+
+# Please note
+Festive Fun '98 Defrosted is a free, unofficial fan update. It is not made, supported or endorsed by Zoo Software Solutions. Festive Fun '98 is © 1998 Zoo Software Solutions. The full-screen display uses cnc-ddraw by FunkyFr3sh (MIT licence). Please don't sell it.

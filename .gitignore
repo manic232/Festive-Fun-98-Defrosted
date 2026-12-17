@@ -1,0 +1,6 @@
+# build output (tools/build.pl and installer/build_installer.ps1)
+build/
+release/
+# local test scripts and test copies
+work/
+*.bak
