@@ -1452,7 +1452,11 @@ fast_collide:
 .done:  jmp     0x4531C6
 
 ; ebx = GameWorld, edx = list index: rect_cache[index] = the sprite's left,
-; top, right, bottom (rounded). Preserves all but eax and ecx.
+; top, right, bottom, as the original rectangle (0x4541A4) has them: the
+; position goes through the program's own 64-bit Round (0x402950), keeping the
+; low half. A 32-bit fistp here raised "Invalid floating point operation" in
+; 1.6.2 and 1.6.3: a teddy bear that drifts off the bottom restarts above the
+; top at an unsigned 0 - height (0x459891): 2^32 - 223 instead of -223. Preserves all but eax and ecx.
 cache_rect:
         push    edi
         push    edx
@@ -1462,9 +1466,13 @@ cache_rect:
         add     edi, rect_cache
         push    eax
         fld     qword [eax+0x90]
-        fistp   dword [edi]
+        call    0x402950                ; Round -> edx:eax
+        mov     [edi], eax
+        mov     eax, [esp]
         fld     qword [eax+0xA0]
-        fistp   dword [edi+4]
+        call    0x402950
+        mov     [edi+4], eax
+        mov     eax, [esp]
         call    0x4541DC                ; width
         add     eax, [edi]
         mov     [edi+8], eax
