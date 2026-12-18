@@ -1,4 +1,4 @@
-﻿// Festive Fun '98 Defrosted v1.6.4 Setup - installer and uninstaller in one .exe.
+﻿// Festive Fun '98 Defrosted Setup - installer and uninstaller in one .exe.
 // Built by installer/build_installer.ps1 with the C# compiler that comes with
 // Windows (.NET Framework 4, C# 5). The files to install are embedded as
 // resources named "file:<relative path>"; the welcome text is "welcome.txt".
@@ -21,16 +21,16 @@ using System.Text;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
-[assembly: AssemblyTitle("Festive Fun '98 Defrosted v1.6.4 Setup")]
-[assembly: AssemblyDescription("Festive Fun '98 Defrosted v1.6.4 Setup - unofficial update for Windows 10 and 11")]
+[assembly: AssemblyTitle("Festive Fun '98 Defrosted v" + BuildInfo.Version + " Setup")]
+[assembly: AssemblyDescription("Festive Fun '98 Defrosted v" + BuildInfo.Version + " Setup - unofficial update for Windows 10 and 11")]
 [assembly: AssemblyProduct("Festive Fun '98 Defrosted")]
 [assembly: AssemblyCopyright("Festive Fun '98 (c) 1998 Zoo Software Solutions")]
-[assembly: AssemblyVersion("1.6.4.0")]
-[assembly: AssemblyFileVersion("1.6.4.0")]
+[assembly: AssemblyVersion(BuildInfo.FileVersion)]
+[assembly: AssemblyFileVersion(BuildInfo.FileVersion)]
 
 static class Setup
 {
-    public const string Version = "1.6.4";
+    public const string Version = BuildInfo.Version;  // from the VERSION file, by build_installer.ps1
     public const string ScrName = "Festive Fun 98.scr";
     public const string UninstallerName = "Uninstall Festive Fun 98.exe";
 #if TESTBUILD

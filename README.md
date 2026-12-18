@@ -8,7 +8,7 @@ Festive Fun '98 was a free screensaver for Windows 95 and 98. Teddy bears with b
 
 ## Download and install
 
-Get **Festive Fun 98 Defrosted v1.6.4 Setup.exe** from the [Releases](../../releases) page and run it.
+Get the latest **Festive Fun 98 Defrosted ... Setup.exe** from the [Releases](../../releases) page and run it.
 
 - It installs for the current user only (no administrator rights needed), makes it your screensaver and opens Screen Saver Settings.
 - Windows may say "Windows protected your PC" because the installer isn't signed. Click **More info**, then **Run anyway**.
@@ -34,6 +34,7 @@ The [dist](dist) folder has the same files with PowerShell install scripts, if y
 ## Changes in 1.6.4
 
 - Fixed a crash ("Invalid floating point operation") in 1.6.2 and 1.6.3. It could happen when a teddy bear drifted off the bottom of the picture and started again at the top.
+- The Info page in Settings now shows the release's version number (it always said 1.6).
 
 ## Changes in 1.6.3
 
@@ -76,7 +77,7 @@ This patches [original/Festive Fun 98.scr](original) into `build/Festive Fun 98.
 .\installer\build_installer.ps1
 ```
 
-This builds `release\Festive Fun 98 Defrosted v1.6.4 Setup.exe`. The welcome page text is in [installer/welcome.txt](installer/welcome.txt).
+This builds `release\Festive Fun 98 Defrosted v<version> Setup.exe`. The version number comes from the [VERSION](VERSION) file, which also sets the one on the Info page in Settings; after changing it, run both build steps again. The welcome page text is in [installer/welcome.txt](installer/welcome.txt).
 
 ## Credits and legal
 

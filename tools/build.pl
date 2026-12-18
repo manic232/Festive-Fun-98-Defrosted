@@ -8,6 +8,7 @@
 #   2. assemble patches/cave.asm into a new PE section ".ff98" (VA 0x57F000)
 #   3. append the "Splash Screens" group + 2 checkboxes to the TFRMCONFIGURE
 #      form resource, store the new form in .ff98 and repoint the resource
+#      and give the About box (TFRMINFO, the Info button) the version in VERSION
 #   4. fix up the PE header (section count, image size)
 use strict; use warnings; use File::Temp qw(tempdir); use File::Basename qw(dirname);
 use Cwd qw(abs_path); use File::Glob qw(bsd_glob); use File::Path qw(make_path);
@@ -20,6 +21,10 @@ my $tmp  = tempdir(CLEANUP => 1);
 { # run nasm from a path without spaces
   open my $N, "<:raw", $nasm or die "$nasm: $!"; local $/; my $nb = <$N>; close $N;
   open my $W, ">:raw", "$tmp/nasm.exe" or die; print $W $nb; close $W; chmod 0755, "$tmp/nasm.exe"; $nasm = "$tmp/nasm.exe" }
+
+# The one place the version is set; installer/build_installer.ps1 reads it too.
+open my $VF, "<", "$root/VERSION" or die "VERSION: $!"; my $version = <$VF>; close $VF; $version =~ s/\s+//g;
+die "VERSION must look like 1.6 or 1.6.4, not '$version'\n" unless $version =~ /^\d+\.\d+(\.\d+)?$/;
 
 local $/; open my $F, "<:raw", $in or die "$in: $!"; my $d = <$F>; close $F;
 
@@ -129,18 +134,29 @@ my $rsrc_rva = unpack("V", substr($d, $opt+96+8*2, 4)); my $rbase = rva2off($rsr
 sub rname { my $v = shift; return $v unless $v & 0x80000000; my $p = $rbase + ($v & 0x7fffffff); my $l = unpack("v", substr($d,$p,2)); my $s = substr($d,$p+2,$l*2); $s =~ s/\0//g; $s }
 sub rdir { my ($off, $want) = @_; my ($nn,$ni) = unpack("vv", substr($d, $rbase+$off+12, 4));
   for my $k (0..$nn+$ni-1) { my ($n,$v) = unpack("VV", substr($d, $rbase+$off+16+8*$k, 8)); return $v if !defined $want || rname($n) eq $want } die "resource $want not found\n" }
-my $e = rdir(rdir(rdir(0, 10) & 0x7fffffff, "TFRMCONFIGURE") & 0x7fffffff, undef);
-die "unexpected resource layout\n" if $e & 0x80000000;
-my $entry = $rbase + $e; my ($dfm_rva, $dfm_size) = unpack("VV", substr($d, $entry, 8));
-my $dfm = substr($d, rva2off($dfm_rva), $dfm_size);
+sub form { my $name = shift; my $e = rdir(rdir(rdir(0, 10) & 0x7fffffff, $name) & 0x7fffffff, undef);  # -> entry, size, data
+  die "unexpected resource layout\n" if $e & 0x80000000;
+  my ($rva, $size) = unpack("VV", substr($d, $rbase+$e, 8)); ($rbase+$e, $size, substr($d, rva2off($rva), $size)) }
+sub store_form { my ($name, $entry, $old_size, $new) = @_;          # append to .ff98, repoint the resource
+  $sect .= "\0" x (align(length $sect, 16) - length $sect);
+  my $rva = $newrva + length $sect; $sect .= $new;
+  substr($d, $entry, 8) = pack("VV", $rva, length $new);
+  printf "  form   %-13s %d -> %d bytes at %08x\n", $name, $old_size, length $new, $rva + $ib }
+my ($entry, $dfm_size, $dfm) = form("TFRMCONFIGURE");
 die "TFRMCONFIGURE does not end with the root terminator\n" unless substr($dfm, -1) eq "\0";
 my $newdfm = substr($dfm, 0, -1) . $gb . $gb2 . $gb3 . $gb4 . $gb5 . $btnD . "\0";
 
-$sect .= "\0" x (align(length $sect, 16) - length $sect);
-my $dfm_new_rva = $newrva + length $sect;
-$sect .= $newdfm;
-substr($d, $entry, 8) = pack("VV", $dfm_new_rva, length $newdfm);
-printf "  form   TFRMCONFIGURE %d -> %d bytes at %08x\n", $dfm_size, length $newdfm, $dfm_new_rva + $ib;
+store_form("TFRMCONFIGURE", $entry, $dfm_size, $newdfm);
+
+# About box: "Version 1.6" in the original. The label sizes itself to its text,
+# so its left edge moves too, to keep it centred in the 222-pixel box.
+{ my ($ie, $isize, $info) = form("TFRMINFO");
+  my $text = "Version $version"; my $w = 53 - 3 - 2*6;              # "Version " alone; a dot is 3 wide, a digit 6
+  $w += $_ eq "." ? 3 : 6 for split //, $version;
+  my $label = ss("TLabel") . ss("lblVersion");
+  my $n = $info =~ s/(\Q$label\E)\x04Left\x02\x54(.*?)\x07Caption\x06\x0BVersion 1\.6/$1 . prop(Left => int((222-$w)\/2)) . $2 . prop(Caption => $text)/se;
+  die "TFRMINFO: version label not as expected\n" unless $n;
+  store_form("TFRMINFO", $ie, $isize, $info) }
 
 # ---------------------------------------------------- 4. add the section
 my $vsize = length $sect; my $rawsize = align($vsize, $falign);
