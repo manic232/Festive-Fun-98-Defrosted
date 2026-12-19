@@ -54,6 +54,9 @@ entry_count4:     jmp near count_holly        ; 0x57F09B
 entry_wander:     jmp near hook_wander        ; 0x57F0A0
 entry_sheight:    jmp near scaled_height      ; 0x57F0A5
 entry_wstart:     jmp near wander_start       ; 0x57F0AA
+entry_place:      jmp near hook_place         ; 0x57F0AF
+entry_teddyy:     jmp near hook_teddy_y       ; 0x57F0B4
+entry_teddyx:     jmp near hook_teddy_x       ; 0x57F0B9
 
 ; ---- addresses in the original program --------------------------------------
 IAT_RegQueryValueExA  equ 0x46E1E8
@@ -91,18 +94,19 @@ TComboBox_GetItemIndex equ 0x426268   ; eax=Self -> eax
 TComboBox_SetItemIndex equ 0x426284   ; eax=Self, edx=Value
 
 ; components appended to the form resource, counted from the end
-IDX_gbSplash          equ 23
-IDX_chkSkipStartup    equ 22
-IDX_chkSkipSettings   equ 21
-IDX_gbDisplays        equ 20
-IDX_cbxDisplays       equ 19
-IDX_gbScene           equ 18
-IDX_chkAngels         equ 17       ; then Penguins 16, Stars 15, Teddy bears 14, Holly 13
-IDX_chkTogether       equ 12
-IDX_lblAmtFewer       equ 11
-IDX_lblAmtMore        equ 10
-IDX_tbAmount          equ 9
-IDX_chkWander         equ 8
+IDX_gbSplash          equ 24
+IDX_chkSkipStartup    equ 23
+IDX_chkSkipSettings   equ 22
+IDX_gbDisplays        equ 21
+IDX_cbxDisplays       equ 20
+IDX_gbScene           equ 19
+IDX_chkAngels         equ 18       ; then Penguins 17, Stars 16, Teddy bears 15, Holly 14
+IDX_chkTogether       equ 13
+IDX_lblAmtFewer       equ 12
+IDX_lblAmtMore        equ 11
+IDX_tbAmount          equ 10
+IDX_chkWander         equ 9
+IDX_chkSpread         equ 8
 IDX_gbBackground      equ 7
 IDX_cbxBackground     equ 6
 IDX_gbVolume          equ 5
@@ -240,6 +244,15 @@ hook_cfgcreate:
         push    eax
         mov     eax, ebx
         mov     edx, IDX_chkWander
+        call    component_from_end
+        pop     edx
+        mov     ecx, [eax]
+        call    [ecx+VMT_SetChecked]
+        mov     edx, str_spread         ; Spread out evenly (default off)
+        call    read_flag
+        push    eax
+        mov     eax, ebx
+        mov     edx, IDX_chkSpread
         call    component_from_end
         pop     edx
         mov     ecx, [eax]
@@ -400,6 +413,8 @@ on_defaults:
         call    .uncheck
         mov     esi, IDX_chkWander
         call    .uncheck
+        mov     esi, IDX_chkSpread
+        call    .uncheck
         mov     esi, IDX_chkAngels      ; every character
 .chars: mov     eax, ebx
         mov     edx, esi
@@ -554,6 +569,15 @@ hook_save:
         call    [ecx+VMT_GetChecked]
         movzx   ecx, al
         mov     edx, str_wander
+        call    write_flag
+
+        mov     eax, ebx                ; Spread out evenly
+        mov     edx, IDX_chkSpread
+        call    component_from_end
+        mov     ecx, [eax]
+        call    [ecx+VMT_GetChecked]
+        movzx   ecx, al
+        mov     edx, str_spread
         call    write_flag
 
         mov     eax, [ebx+F_cbxDisplayMode] ; Display Mode: Native?
@@ -1359,6 +1383,10 @@ apply_volume:
 ; RECT_CAP use the loop below unchanged.
 RECT_CAP              equ 4096
 fast_collide:
+        cmp     ebx, [sp_world]         ; Spread out evenly
+        jne     .no_spread
+        call    spread_step
+.no_spread:
         mov     eax, [ebx+0x14]         ; GameWorld.Sprites (TList)
         mov     ecx, [eax+8]
         cmp     ecx, RECT_CAP
@@ -1600,8 +1628,8 @@ pace_frame:
 ; =============================================================================
 ; Number of characters. Each scene tries far more characters than fit (width/2
 ; for most scenes, width/4 for holly) at random places. The overlap check
-; (0x457644..0x45819F) gives each up to 10 spots and throws it away if it
-; still overlaps an earlier one, kept or not, so the screen always fills to
+; (0x457644..0x45819F) throws a character away if it overlaps an earlier
+; one, kept or not (its ten retries never work; see "Spread out evenly"), so the screen always fills to
 ; about the same number. "Amount" (REG_DWORD 0..6, default 3) changes the
 ; room each character needs instead: inside that check only (44 calls), the
 ; widths and heights are scaled by sqrt(100/p) for p = 40, 55, 75, 100, 125,
@@ -1783,6 +1811,516 @@ hook_wander:
 .done:  popad
 .orig:  cmp     byte [ebx+0x98], 0      ; replaced instruction
         jmp     0x45511C
+
+; =============================================================================
+; Spread out evenly ("Spread", REG_DWORD 0/1, default off). The 1998 placement
+; leaves gaps: its ten retries never work (the flag at 0x457652 isn't set
+; again), and the characters it rejects stay in the list, hidden, keeping
+; others out. With Spread on, that check still decides how many are shown;
+; then, before the scene's first frame is drawn, the ones shown are laid out
+; again, each in the emptiest of SPREAD_TRIES random spots. Characters that
+; move also get a small push away from close neighbours, at most 20 x (Speed +
+; 1) pixels a second on top of their own drift, or the random drifting would
+; bunch them up again within a minute. Ones that only hover are left alone,
+; and so is the start-up logo's scene.
+;
+; The table below lists the scene's shown characters. It is rebuilt whenever a
+; scene is built, and dropped if the sprite list changes length.
+; =============================================================================
+SPREAD_TRIES          equ 24
+TEDDY_HANDLER         equ 0x4598C8
+
+; Loads spread_on once. Preserves all registers.
+load_spread:
+        cmp     byte [spread_loaded], 0
+        jne     .done
+        pushad
+        mov     edx, str_spread
+        call    read_dword
+        test    eax, eax
+        setnz   byte [spread_on]
+        mov     byte [spread_loaded], 1
+        popad
+.done:  ret
+
+; Start of the overlap check (0x457644; eax = scene, edx = new character),
+; which every scene calls for each one: the scene needs laying out.
+hook_place:
+        call    load_spread
+        cmp     byte [spread_on], 0
+        je      .orig
+        mov     dword [sp_world], 0
+        cmp     byte [splash_active], 0
+        jne     .orig
+        push    ecx
+        mov     [sp_scene], eax
+        mov     ecx, [eax+0x64]
+        mov     [sp_world], ecx
+        mov     byte [sp_pending], 1
+        pop     ecx
+.orig:  push    ebx                     ; replaced instructions
+        push    esi
+        push    edi
+        push    ebp
+        add     esp, -0x94
+        jmp     0x45764E
+
+; From fast_collide, once a frame for the characters' layer, after they have
+; moved. ebx = GameWorld, ebp = the time (ms). Preserves all registers.
+spread_step:
+        pushad
+        mov     eax, [ebx+0x14]
+        mov     ecx, [eax+8]            ; sprites in the list
+        cmp     byte [sp_pending], 0
+        je      .running
+        mov     byte [sp_pending], 0
+        cmp     ecx, RECT_CAP           ; too many for the table: as in 1998
+        ja      .drop
+        mov     [sp_listed], ecx
+        mov     [sp_last], ebp
+        call    spread_layout
+        jmp     .out
+.running:
+        cmp     ecx, [sp_listed]
+        je      .same
+.drop:  mov     dword [sp_world], 0     ; not the scene that was laid out
+        jmp     .out
+.same:  mov     eax, ebp
+        sub     eax, [sp_last]
+        mov     [sp_last], ebp
+        jle     .out
+        cmp     eax, 100
+        jbe     .dt_ok
+        mov     eax, 100
+.dt_ok: cvtsi2ss xmm0, eax
+        mulss   xmm0, [f_milli]
+        movss   [sp_dt], xmm0           ; seconds
+
+        xor     esi, esi                ; where everyone is now
+.where: call    spread_centre
+        inc     esi
+        cmp     esi, [sp_n]
+        jb      .where
+
+        mov     ecx, [sp_n]             ; new pushes for a sixteenth of them
+        shr     ecx, 4
+        inc     ecx
+.push:  mov     esi, [sp_cursor]
+        inc     esi
+        cmp     esi, [sp_n]
+        jb      .cur_ok
+        xor     esi, esi
+.cur_ok:
+        mov     [sp_cursor], esi
+        push    ecx
+        call    spread_force
+        pop     ecx
+        dec     ecx
+        jnz     .push
+
+        xor     esi, esi                ; and everyone moves by theirs
+.move:  call    spread_move
+        inc     esi
+        cmp     esi, [sp_n]
+        jb      .move
+.out:   popad
+        ret
+
+; Lists the scene's shown characters and lays them out. ebx = GameWorld.
+spread_layout:
+        mov     edi, [sp_scene]
+        xor     edx, edx
+        xor     esi, esi
+.list:  cmp     edx, [sp_listed]
+        jae     .listed
+        call    get_sprite
+        inc     edx
+        cmp     byte [eax+4], 0         ; shown?
+        je      .list
+        cmp     dword [eax+0x68], SNOW_HANDLER
+        je      .list
+        mov     ecx, [eax+0x34]         ; its picture
+        test    ecx, ecx
+        jz      .list
+        cmp     ecx, [edi+0x30]         ; the Zoo Software logo
+        je      .list
+        mov     [sp_sprite+esi*4], eax
+        cvtsi2ss xmm0, dword [ecx+0x14]
+        mulss   xmm0, [f_half]
+        movss   [sp_hw+esi*4], xmm0
+        cvtsi2ss xmm0, dword [ecx+0x10]
+        mulss   xmm0, [f_half]
+        movss   [sp_hh+esi*4], xmm0
+        xor     eax, eax
+        mov     [sp_vx+esi*4], eax
+        mov     [sp_vy+esi*4], eax
+        mov     [sp_frac+esi*4], eax
+        inc     esi
+        jmp     .list
+.listed:
+        mov     [sp_n], esi
+        mov     dword [sp_cursor], 0
+        test    esi, esi
+        jnz     .some
+        mov     [sp_world], esi
+        ret
+.some:  cvtsi2ss xmm0, dword [ebx+0x1C] ; reach = 2 x the average spacing
+        cvtsi2ss xmm1, dword [ebx+0x0C]
+        movss   [sp_w], xmm0
+        movss   [sp_h], xmm1
+        mulss   xmm0, xmm1
+        cvtsi2ss xmm1, esi
+        divss   xmm0, xmm1
+        sqrtss  xmm0, xmm0
+        addss   xmm0, xmm0
+        movss   [sp_reach], xmm0
+        mov     eax, [edi+0x14]         ; Speed 0..4
+        inc     eax
+        imul    eax, eax, 20
+        cvtsi2ss xmm0, eax
+        movss   [sp_push], xmm0
+
+        xor     esi, esi
+.place: mov     dword [sp_best], 0xBF800000     ; -1.0
+        mov     dword [sp_tries], SPREAD_TRIES
+        mov     edi, [sp_sprite+esi*4]
+.try:   mov     eax, edi
+        call    0x4541DC                ; width
+        mov     ecx, eax
+        mov     eax, [ebx+0x1C]
+        sub     eax, ecx
+        call    0x402ABC                ; System.Random
+        mov     [sp_tx], eax
+        mov     eax, edi
+        call    0x454194                ; height
+        mov     ecx, eax
+        mov     eax, [ebx+0x0C]
+        sub     eax, ecx
+        call    0x402ABC
+        mov     [sp_ty], eax
+        mov     ecx, esi                ; against those already placed
+        call    spread_room
+        comiss  xmm0, [sp_best]
+        jbe     .worse
+        movss   [sp_best], xmm0
+        mov     eax, [sp_tx]
+        mov     [sp_bx], eax
+        mov     eax, [sp_ty]
+        mov     [sp_by], eax
+.worse: dec     dword [sp_tries]
+        jnz     .try
+        mov     eax, [sp_bx]
+        mov     edx, [sp_by]
+        cmp     dword [edi+0x68], STAR_HANDLER
+        jne     .not_star
+        mov     [edi+0x84], edx         ; a star bounces from this height
+.not_star:
+        call    spread_put
+        call    spread_centre
+        inc     esi
+        cmp     esi, [sp_n]
+        jb      .place
+        ret
+
+; edi = sprite, eax = x, edx = y: put it there. Preserves ebx, esi, edi.
+spread_put:
+        push    edx
+        cvtsi2sd xmm0, eax
+        sub     esp, 8
+        movsd   [esp], xmm0
+        mov     eax, edi
+        call    0x4541F0                ; X := (pops its argument)
+        pop     edx
+        cvtsi2sd xmm0, edx
+        sub     esp, 8
+        movsd   [esp], xmm0
+        mov     eax, edi
+        call    0x454270                ; Y :=
+        ret
+
+; esi = table entry: its middle, from where the sprite is now (or far away if
+; it isn't shown). Changes eax, xmm0.
+spread_centre:
+        mov     eax, [sp_sprite+esi*4]
+        cmp     byte [eax+4], 0
+        je      .away
+        cvtsd2ss xmm0, [eax+0x90]
+        addss   xmm0, [sp_hw+esi*4]
+        movss   [sp_cx+esi*4], xmm0
+        cvtsd2ss xmm0, [eax+0xA0]
+        addss   xmm0, [sp_hh+esi*4]
+        movss   [sp_cy+esi*4], xmm0
+        ret
+.away:  mov     eax, [f_away]
+        mov     [sp_cx+esi*4], eax
+        mov     [sp_cy+esi*4], eax
+        ret
+
+; The free room around entry esi if it were at sp_tx, sp_ty: the squared gap
+; to the nearest of the first ecx entries, leaving itself out -> xmm0. Stops
+; early once it can't beat sp_best. Changes eax, xmm0-xmm7.
+spread_room:
+        cvtsi2ss xmm1, dword [sp_tx]
+        addss   xmm1, [sp_hw+esi*4]
+        cvtsi2ss xmm2, dword [sp_ty]
+        addss   xmm2, [sp_hh+esi*4]
+        movss   xmm0, [f_huge]
+        movss   xmm7, [f_abs]
+        xorps   xmm6, xmm6
+        xor     eax, eax
+.next:  cmp     eax, ecx
+        jae     .done
+        cmp     eax, esi
+        je      .skip
+        movss   xmm3, xmm1
+        subss   xmm3, [sp_cx+eax*4]
+        andps   xmm3, xmm7
+        subss   xmm3, [sp_hw+eax*4]
+        subss   xmm3, [sp_hw+esi*4]
+        maxss   xmm3, xmm6
+        movss   xmm4, xmm2
+        subss   xmm4, [sp_cy+eax*4]
+        andps   xmm4, xmm7
+        subss   xmm4, [sp_hh+eax*4]
+        subss   xmm4, [sp_hh+esi*4]
+        maxss   xmm4, xmm6
+        mulss   xmm3, xmm3
+        mulss   xmm4, xmm4
+        addss   xmm3, xmm4
+        minss   xmm0, xmm3
+        comiss  xmm0, [sp_best]
+        jbe     .done
+.skip:  inc     eax
+        jmp     .next
+.done:  ret
+
+; The push on entry esi: away from each neighbour within reach, stronger the
+; closer it is, and from the picture's edges as if it were mirrored there.
+; Changes eax, ecx, edi, xmm0-xmm7.
+spread_force:
+        xor     eax, eax
+        mov     [sp_vx+esi*4], eax
+        mov     [sp_vy+esi*4], eax
+        mov     edi, [sp_sprite+esi*4]
+        cmp     byte [edi+4], 0
+        je      .out
+        mov     al, [edi+0x98]
+        or      al, [edi+0xA8]
+        jz      .out                    ; it only hovers
+        xorps   xmm0, xmm0              ; sum across
+        xorps   xmm1, xmm1              ; sum down
+        movss   xmm7, [sp_reach]
+        xor     ecx, ecx
+.next:  cmp     ecx, esi
+        je      .skip
+        movss   xmm2, [sp_cx+esi*4]
+        subss   xmm2, [sp_cx+ecx*4]
+        movss   xmm3, [sp_cy+esi*4]
+        subss   xmm3, [sp_cy+ecx*4]
+        movss   xmm4, xmm2
+        mulss   xmm4, xmm4
+        movss   xmm5, xmm3
+        mulss   xmm5, xmm5
+        addss   xmm4, xmm5
+        sqrtss  xmm4, xmm4              ; distance
+        comiss  xmm4, xmm7
+        jae     .skip
+        comiss  xmm4, [f_one]
+        jb      .skip
+        movss   xmm5, xmm4              ; (1 - d / reach) / d
+        divss   xmm5, xmm7
+        movss   xmm6, [f_one]
+        subss   xmm6, xmm5
+        divss   xmm6, xmm4
+        mulss   xmm2, xmm6
+        addss   xmm0, xmm2
+        mulss   xmm3, xmm6
+        addss   xmm1, xmm3
+.skip:  inc     ecx
+        cmp     ecx, [sp_n]
+        jb      .next
+
+        movss   xmm2, [sp_cx+esi*4]     ; left and right edges
+        call    .edge
+        addss   xmm0, xmm3
+        movss   xmm2, [sp_w]
+        subss   xmm2, [sp_cx+esi*4]
+        call    .edge
+        subss   xmm0, xmm3
+        cmp     dword [edi+0x68], TEDDY_HANDLER
+        je      .sides_only             ; teddy bears float off and back on
+        movss   xmm2, [sp_cy+esi*4]
+        call    .edge
+        addss   xmm1, xmm3
+        movss   xmm2, [sp_h]
+        subss   xmm2, [sp_cy+esi*4]
+        call    .edge
+        subss   xmm1, xmm3
+.sides_only:
+        movss   xmm2, xmm0              ; at most 1 in all
+        mulss   xmm2, xmm2
+        movss   xmm3, xmm1
+        mulss   xmm3, xmm3
+        addss   xmm2, xmm3
+        movss   xmm4, [sp_push]
+        comiss  xmm2, [f_one]
+        jbe     .gentle
+        sqrtss  xmm2, xmm2
+        divss   xmm4, xmm2
+.gentle:
+        mulss   xmm0, xmm4
+        mulss   xmm1, xmm4
+        movss   [sp_vx+esi*4], xmm0
+        movss   [sp_vy+esi*4], xmm1
+.out:   ret
+.edge:  addss   xmm2, xmm2              ; xmm2 = distance to an edge -> xmm3
+        divss   xmm2, xmm7
+        movss   xmm3, [f_one]
+        subss   xmm3, xmm2
+        xorps   xmm2, xmm2
+        maxss   xmm3, xmm2
+        minss   xmm3, [f_one]
+        ret
+
+; Moves entry esi by its push for this frame, keeping it inside the picture's
+; edges (teddy bears only sideways). Changes eax, ecx, edx, edi, xmm0-xmm3.
+spread_move:
+        mov     edi, [sp_sprite+esi*4]
+        cmp     byte [edi+4], 0
+        je      .out
+        mov     al, [edi+0x98]
+        or      al, [edi+0xA8]
+        jz      .out
+        movss   xmm0, [sp_vx+esi*4]
+        mulss   xmm0, [sp_dt]
+        cvtss2sd xmm0, xmm0
+        addsd   xmm0, [edi+0x90]
+        movss   xmm1, [sp_w]
+        subss   xmm1, [sp_hw+esi*4]
+        subss   xmm1, [sp_hw+esi*4]
+        cvtss2sd xmm1, xmm1
+        minsd   xmm0, xmm1
+        xorps   xmm2, xmm2
+        maxsd   xmm0, xmm2
+        sub     esp, 8
+        movsd   [esp], xmm0
+        mov     eax, edi
+        call    0x4541F0                ; X :=
+
+        movss   xmm0, [sp_vy+esi*4]
+        mulss   xmm0, [sp_dt]
+        movss   xmm1, [sp_h]
+        subss   xmm1, [sp_hh+esi*4]
+        subss   xmm1, [sp_hh+esi*4]
+        cmp     dword [edi+0x68], STAR_HANDLER
+        je      .star
+        cvtss2sd xmm0, xmm0
+        cvtss2sd xmm1, xmm1
+        xorps   xmm2, xmm2
+        movsd   xmm3, [edi+0xA0]
+        cmp     dword [edi+0x68], TEDDY_HANDLER
+        jne     .clamp
+        comisd  xmm3, xmm2              ; a teddy bear coming or going
+        jbe     .out
+        comisd  xmm3, xmm1
+        jae     .out
+.clamp: addsd   xmm0, xmm3
+        minsd   xmm0, xmm1
+        maxsd   xmm0, xmm2
+.set_y: sub     esp, 8
+        movsd   [esp], xmm0
+        mov     eax, edi
+        call    0x454270                ; Y :=
+.out:   ret
+
+.star:  addss   xmm0, [sp_frac+esi*4]   ; a star: move the height it bounces
+        cvttss2si eax, xmm0             ; from, a whole pixel at a time
+        cvtsi2ss xmm2, eax
+        subss   xmm0, xmm2
+        movss   [sp_frac+esi*4], xmm0
+        test    eax, eax
+        jz      .out
+        mov     ecx, [edi+0x84]
+        add     eax, ecx
+        jns     .not_top
+        xor     eax, eax
+.not_top:
+        cvttss2si edx, xmm1
+        cmp     eax, edx
+        jle     .base
+        mov     eax, edx
+.base:  mov     [edi+0x84], eax
+        sub     eax, ecx
+        cvtsi2sd xmm0, eax
+        addsd   xmm0, [edi+0xA0]
+        jmp     .set_y
+
+; A teddy bear that floated off the bottom restarts just above the top
+; (0x4598A0; its new Y, 0 - height, is at [esp+4]). The original leaves the
+; high half 0, which makes it 4294967073 instead of -223, so it never comes
+; back and the scene slowly empties. Right with Spread on; as it was if not.
+hook_teddy_y:
+        xor     eax, eax
+        cmp     byte [spread_on], 0
+        je      .orig
+        mov     eax, [esp+4]
+        sar     eax, 31
+.orig:  mov     [esp+8], eax
+        jmp     0x4598A6
+
+; The end of that routine (0x4598B8; ebx = teddy bear, esi = scene): with
+; Spread on, it comes back at the emptiest of SPREAD_TRIES places along the edge.
+hook_teddy_x:
+        cmp     byte [spread_on], 0
+        je      .orig
+        cmp     byte [sp_pending], 0
+        jne     .orig
+        mov     eax, [esi+0x64]
+        test    eax, eax
+        jz      .orig
+        cmp     eax, [sp_world]
+        jne     .orig
+        pushad
+        mov     edi, ebx
+        mov     ebx, eax
+        xor     esi, esi                ; its place in the table
+.find:  cmp     [sp_sprite+esi*4], edi
+        je      .found
+        inc     esi
+        cmp     esi, [sp_n]
+        jb      .find
+        jmp     .done
+.found: xor     eax, eax
+        mov     [sp_vx+esi*4], eax
+        mov     [sp_vy+esi*4], eax
+        cvtsd2si eax, [edi+0xA0]
+        mov     [sp_ty], eax
+        mov     dword [sp_best], 0xBF800000     ; -1.0
+        mov     dword [sp_tries], SPREAD_TRIES
+.try:   mov     eax, edi
+        call    0x4541DC
+        mov     ecx, eax
+        mov     eax, [ebx+0x1C]
+        sub     eax, ecx
+        call    0x402ABC
+        mov     [sp_tx], eax
+        mov     ecx, [sp_n]
+        call    spread_room
+        comiss  xmm0, [sp_best]
+        jbe     .worse
+        movss   [sp_best], xmm0
+        mov     eax, [sp_tx]
+        mov     [sp_bx], eax
+.worse: dec     dword [sp_tries]
+        jnz     .try
+        mov     eax, [sp_bx]
+        mov     edx, [sp_ty]
+        call    spread_put
+.done:  popad
+.orig:  xor     edx, edx                ; replaced instructions
+        mov     eax, ebx
+        call    0x4544E4                ; show it
+        jmp     0x4598C1
 
 ; Palette fades (0x453B60): before each step the original keeps asking
 ; DirectDraw whether the screen is in its vertical blank, in a tight loop (and
@@ -2631,6 +3169,7 @@ str_chars:          db 'Characters', 0
 str_together:       db 'Together', 0
 str_amount:         db 'Amount', 0
 str_wander:         db 'Wander', 0
+str_spread:         db 'Spread', 0
 mode_str:           times 24 db 0
 str_background:     db 'Background', 0
 str_volume:         db 'Music Volume', 0
@@ -2841,12 +3380,39 @@ low_cpu:            db 0
 amount_loaded:      db 0
 wander_loaded:      db 0
 wander_on:          db 0
+spread_loaded:      db 0
+spread_on:          db 0
+sp_pending:         db 0
                     align 4
 amount_pct:         dd 100
 amount_k:           dd 1000
 space_table:        dd 1600, 1350, 1150, 1000, 894, 816, 707
 amount_table:       dd 40, 55, 75, 100, 125, 150, 200
 align 4
+f_half:             dd 0.5
+f_one:              dd 1.0
+f_milli:            dd 0.001
+f_huge:             dd 1.0e30
+f_away:             dd 1.0e9
+align 16, db 0
+f_abs:              dd 0x7FFFFFFF, 0x7FFFFFFF, 0x7FFFFFFF, 0x7FFFFFFF
+sp_world:           dd 0                ; the layer being kept even, or 0
+sp_scene:           dd 0
+sp_listed:          dd 0
+sp_last:            dd 0
+sp_n:               dd 0
+sp_cursor:          dd 0
+sp_tries:           dd 0
+sp_tx:              dd 0
+sp_ty:              dd 0
+sp_bx:              dd 0
+sp_by:              dd 0
+sp_best:            dd 0.0
+sp_dt:              dd 0.0
+sp_w:               dd 0.0
+sp_h:               dd 0.0
+sp_reach:           dd 0.0
+sp_push:            dd 0.0
 period_fp:          dd 4267
 next_due:           dd 0
 frame_sig:          db 'FF98FRAMES', 0
@@ -2867,3 +3433,11 @@ tmp_ini:            times MAXP+32 db 0
 cmd_buf:            times MAXP+16 db 0
 act_idx:            times RECT_CAP dd 0
 rect_cache:         times RECT_CAP*4 dd 0
+sp_sprite:          times RECT_CAP dd 0
+sp_cx:              times RECT_CAP dd 0
+sp_cy:              times RECT_CAP dd 0
+sp_hw:              times RECT_CAP dd 0
+sp_hh:              times RECT_CAP dd 0
+sp_vx:              times RECT_CAP dd 0
+sp_vy:              times RECT_CAP dd 0
+sp_frac:            times RECT_CAP dd 0

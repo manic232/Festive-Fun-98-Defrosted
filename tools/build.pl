@@ -69,7 +69,7 @@ open my $C, "<", "$root/patches/cave.asm" or die; my $cave_src = <$C>; close $C;
 $cave_src =~ /^org\s+(0x[0-9a-fA-F]+)/m or die "cave.asm needs an org\n";
 die sprintf("cave.asm org %s but new section is at %x\n", $1, $newrva+$ib) unless hex($1) == $newrva + $ib;
 my $sect = assemble($cave_src, undef);
-for my $k (0..34) { die "cave.asm entry $k is not a 5-byte jmp at +".(5*$k)."\n" unless substr($sect, 5*$k, 1) eq "\xE9" }
+for my $k (0..37) { die "cave.asm entry $k is not a 5-byte jmp at +".(5*$k)."\n" unless substr($sect, 5*$k, 1) eq "\xE9" }
 printf "  cave   %d bytes at %08x\n", length $sect, $newrva + $ib;
 
 # ---------------------------------------------------- 3. Settings form
@@ -102,17 +102,19 @@ my @chars;
        ["chkTeddies","Teddy bears",184,78], ["chkHolly","Holly",266,44]) {
     push @chars, obj("TCheckBox", $_->[0], [[Left=>$_->[2]],[Top=>18],[Width=>$_->[3]],[Height=>17],
                      [Caption=>$_->[1]],[TabOrder=>$i++]]) } }
-my $chkTog = obj("TCheckBox", "chkTogether", [[Left=>10],[Top=>40],[Width=>250],[Height=>17],
+my $chkTog = obj("TCheckBox", "chkTogether", [[Left=>10],[Top=>40],[Width=>182],[Height=>17],
               [Caption=>"Keep them together in one scene"],[TabOrder=>5]]);
 my $lbA1 = obj("TLabel", "lblAmtFewer", [[Left=>10],[Top=>66],[Width=>30],[Height=>13],[Caption=>"Fewer"]]);
 my $lbA2 = obj("TLabel", "lblAmtMore", [[Left=>154],[Top=>66],[Width=>24],[Height=>13],[Caption=>"More"]]);
 my $tbA  = obj("TTrackBar", "tbAmount", [[Left=>40],[Top=>61],[Width=>112],[Height=>26],[Max=>6],
-              [Orientation=>\"trHorizontal"],[Frequency=>1],[Position=>3],[TabOrder=>6],
+              [Orientation=>\"trHorizontal"],[Frequency=>1],[Position=>3],[TabOrder=>7],
               [ThumbLength=>20],[TickMarks=>\"tmBottomRight"],[TickStyle=>\"tsAuto"]]);
 my $chkW = obj("TCheckBox", "chkWander", [[Left=>196],[Top=>65],[Width=>115],[Height=>17],
-              [Caption=>"Let them wander"],[TabOrder=>7]]);
+              [Caption=>"Let them wander"],[TabOrder=>8]]);
+my $chkE = obj("TCheckBox", "chkSpread", [[Left=>196],[Top=>40],[Width=>115],[Height=>17],
+              [Caption=>"Spread out evenly"],[TabOrder=>6]]);
 my $gb3  = obj("TGroupBox", "gbScene", [[Left=>15],[Top=>460],[Width=>320],[Height=>92],
-              [Caption=>" Characters : "],[TabOrder=>14],[Visible=>\"False"]], @chars, $chkTog, $lbA1, $lbA2, $tbA, $chkW);
+              [Caption=>" Characters : "],[TabOrder=>14],[Visible=>\"False"]], @chars, $chkTog, $lbA1, $lbA2, $tbA, $chkW, $chkE);
 my $cbx4 = obj("TComboBox", "cbxBackground", [[Left=>10],[Top=>18],[Width=>135],[Height=>21],
               [Style=>\"csDropDownList"],[ItemHeight=>13],
               ["Items.Strings"=>["Original", "Christmas tree", "Ice", "Starry sky",

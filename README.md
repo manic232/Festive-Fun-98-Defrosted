@@ -23,13 +23,18 @@ The [dist](dist) folder has the same files with PowerShell install scripts, if y
 - **Runs on Windows 10 and 11** full-screen at any resolution, including widescreen and 4K, keeping the picture's shape. The preview in Screen Saver Settings works again.
 - **Display Mode** lists every mode your graphics card offers. **Native (automatic)** always uses your screen's own resolution.
 - **Multiple displays:** main display only (the original), its own show on each display, or one big picture spanning them all, at each display's native resolution.
-- **Characters:** tick any of angels, penguins, stars, teddy bears and holly. One character gets its own scene; several take turns between their own scenes and a mix of them (with all five ticked, exactly the original). Holly on its own gets the holly scene from behind the opening logo; with others it joins the mix. Or tick **Keep them together in one scene** to have just the mix, all the time. A **Fewer ... More** slider sets how many are on screen (the middle is the original), and **Let them wander** makes them change direction now and then.
+- **Characters:** tick any of angels, penguins, stars, teddy bears and holly. One character gets its own scene; several take turns between their own scenes and a mix of them (with all five ticked, exactly the original). Holly on its own gets the holly scene from behind the opening logo; with others it joins the mix. Or tick **Keep them together in one scene** to have just the mix, all the time. A **Fewer ... More** slider sets how many are on screen (the middle is the original), **Let them wander** makes them change direction now and then, and **Spread out evenly** fills the gaps the original leaves.
 - **Background:** each scene's own (the original), any one of Christmas tree, ice, starry sky, red or black, or a random one for each scene.
 - **Splash screens:** skip the Zoo Software logo at start-up, and skip the dedication page when Settings opens.
 - **Change Every** can be typed in (10 to 999 seconds). **Snow** can be turned off completely.
 - **Music Volume** slider.
 - **Defaults** button: everything back to how a freshly installed copy has it, as in 1998 (saved only when you click OK).
 - **Lower CPU use** (always on): about 60 frames a second instead of as fast as possible, plus a much faster collision check between characters and fades between scenes that no longer busy-wait for the screen. CPU use drops from a whole core to about 15-20%. The little preview in Screen Saver Settings is paced too.
+
+## Changes in 1.6.5
+
+- **Spread out evenly** tick box (off by default). The original places characters at random and, because of a bug, never retries one that doesn't fit, which leaves large gaps in some places and crowds in others. With this ticked, the same number of characters are laid out evenly, and the ones that move are gently nudged apart so they stay that way. Holly then drifts freely instead of in its mirrored pattern.
+- With it ticked, teddy bears that float off the bottom also come back at the top. In the original they never do, so that scene slowly empties when they are drifting down.
 
 ## Changes in 1.6.4
 

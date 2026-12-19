@@ -57,6 +57,9 @@ Characters :
   Let them wander (tick box): now and then each character changes direction,
   and angels and the mixed scene, which only hover in the original, drift
   about too. Off by default.
+  Spread out evenly (tick box): the same number of characters, laid out
+  evenly instead of at random, and gently nudged apart as they move so that
+  no big gaps open up. Off by default, as in the original.
 Background :
   Original                                 - each scene's own, as in 1998
   Christmas tree, Ice, Starry sky, Red,    - that background behind any

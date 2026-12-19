@@ -279,3 +279,17 @@
 ;@ VA=0x458688 EXPECT=E8B7EFFFFF
     call 0x57F0AA
 ;@ END
+
+; ---- Spread out evenly --------------------------------------------------------
+; overlap check, first instructions: note the scene for laying out
+;@ VA=0x457644 EXPECT=5356575581C46CFFFFFF
+    jmp 0x57F0AF
+;@ END
+; teddy bear back at the top: high half of 0 - height
+;@ VA=0x4598A0 EXPECT=33C089442408
+    jmp 0x57F0B4
+;@ END
+; teddy bear back on: where along the edge
+;@ VA=0x4598B8 EXPECT=33D28BC3E823ACFFFF
+    jmp 0x57F0B9
+;@ END
