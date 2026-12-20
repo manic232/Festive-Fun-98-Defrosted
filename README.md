@@ -34,7 +34,7 @@ The [dist](dist) folder has the same files with PowerShell install scripts, if y
 ## Changes in 1.6.6
 
 - Fixed a fault in **Spread out evenly** (new in 1.6.5): now and then a star near the bottom of its scene shot up and down the whole picture.
-- The holly behind the opening logo moves in its original mirrored pattern again, whatever the settings. **Let them wander** was breaking the pattern up, and **Fewer ... More** changed how much holly there was. The character options no longer affect that screen.
+- The holly behind the opening logo moves in its original mirrored pattern again, whatever the settings. **Let them wander** was breaking the pattern up, and **Fewer ... More** changed how much holly there was. The character options no longer affect that screen. With one picture across all displays, the pattern is now centred on the logo, in the middle of the main display, and a display beside it gets its own mirrored pattern.
 - That pattern is now only on the opening screen. In Holly's own scene, each piece of holly drifts on its own.
 
 ## Changes in 1.6.5

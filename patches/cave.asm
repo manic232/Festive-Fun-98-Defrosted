@@ -28,8 +28,8 @@ entry_saver:      jmp near hook_saver         ; 0x57F019
 entry_formcreate: jmp near hook_formcreate    ; 0x57F01E
 entry_mousemove:  jmp near hook_mousemove     ; 0x57F023
 entry_formshow:   jmp near hook_formshow      ; 0x57F028
-entry_logox:      jmp near hook_logox         ; 0x57F02D
-entry_logoy:      jmp near hook_logoy         ; 0x57F032
+                  jmp near 0x458B17           ; 0x57F02D (no longer used)
+                  jmp near 0x458B46           ; 0x57F032 (no longer used)
 entry_randscene:  jmp near hook_randscene     ; 0x57F037
 entry_nextscene:  jmp near hook_nextscene     ; 0x57F03C
 entry_timer:      jmp near hook_timer         ; 0x57F041
@@ -838,6 +838,10 @@ hook_timer:
 hook_logo:
         cmp     byte [splash_active], 0
         je      .no_logo
+        cmp     dword [pat_d], 0
+        je      .one_middle
+        call    pattern_setup
+.one_middle:
         mov     ecx, [edi+0x64]         ; replaced instructions
         mov     dl, 1
         mov     eax, [0x452504]
@@ -1432,6 +1436,10 @@ apply_volume:
 ; RECT_CAP use the loop below unchanged.
 RECT_CAP              equ 4096
 fast_collide:
+        cmp     ebx, [pat_world]        ; the start-up logo across two displays
+        jne     .no_pattern
+        call    pattern_step
+.no_pattern:
         cmp     ebx, [sp_world]         ; Spread out evenly
         jne     .no_spread
         call    spread_step
@@ -2378,6 +2386,325 @@ hook_teddy_x:
         call    0x4544E4                ; show it
         jmp     0x4598C1
 
+; =============================================================================
+; The start-up logo with one picture across displays side by side. The
+; original's fours (a holly, and its mirror images across, down and both)
+; have one middle, the logo, so only the main display shows a pattern. Here
+; the images are mirrored across around the middle of the main display and of
+; the one beside it, pat_d apart. Two mirrors make a pattern that repeats
+; every 2 x pat_d, so each image of the four is shown at each repeat that
+; falls in the picture, and the holly still drifts from one display to the
+; other. Up and down, they are mirrored around the logo, as before.
+;
+; The scene's own sprites are used: pat_n fours, each image having pat_copies
+; sprites for its repeats. The pattern moves them all from one position per
+; four; they don't move by themselves. Any not needed just now wait at the left
+; edge of the scene, outside the picture. Uses the Spread out evenly tables,
+; which that scene doesn't need: sp_cx = the middle of the holly, across from
+; the logo; sp_cy = its top; sp_vx, sp_vy = pixels a millisecond.
+; =============================================================================
+
+; The holly scene has been built, except for the logo. edi = scene.
+; Preserves all registers.
+pattern_setup:
+        pushad
+        mov     ebx, [edi+0x64]
+        xor     edx, edx
+        xor     esi, esi
+.list:  mov     eax, [ebx+0x14]         ; the holly shown, in fours
+        cmp     edx, [eax+8]
+        jae     .listed
+        call    get_sprite
+        inc     edx
+        cmp     byte [eax+4], 0
+        je      .list
+        cmp     dword [eax+0x68], HOLLY_HANDLER
+        jne     .list
+        cmp     esi, RECT_CAP
+        jae     .listed
+        mov     [sp_sprite+esi*4], eax
+        inc     esi
+        jmp     .list
+.listed:
+        shr     esi, 2                  ; how many fours
+        jz      .out
+        mov     eax, [sp_sprite]
+        call    0x4541DC
+        mov     [pat_w], eax            ; holly's size
+        mov     eax, [sp_sprite]
+        call    0x454194
+        neg     eax
+        add     eax, [ebx+0x0C]
+        mov     [pat_low], eax          ; the lowest its top can be
+        mov     ecx, [edi+0x68]         ; the view: left, right edge
+        cvttsd2si eax, [ecx+0x54]
+        mov     [pat_left], eax
+        add     eax, [ecx+0x4C]
+        mov     [pat_right], eax
+        mov     eax, [pat_w]            ; repeats that can show at once
+        add     eax, [ecx+0x4C]
+        mov     ebp, [pat_d]
+        add     ebp, ebp                ; the pattern repeats this far apart
+        xor     edx, edx
+        div     ebp
+        inc     eax
+        mov     [pat_copies], eax
+        mov     eax, esi                ; as many fours as keep the screen as
+        mul     ebp                     ; full as the original's
+        div     dword [ebx+0x1C]
+        mov     ecx, eax
+        mov     eax, esi                ; and as there are sprites for
+        xor     edx, edx
+        div     dword [pat_copies]
+        cmp     eax, ecx
+        jbe     .count
+        mov     eax, ecx
+.count: test    eax, eax
+        jz      .out
+        mov     [pat_n], eax
+        shl     esi, 2
+        mov     [pat_listed], esi
+        cvtsi2ss xmm0, dword [pat_w]
+        mulss   xmm0, [f_half]
+        movss   [pat_hw], xmm0
+        cvtsi2ss xmm0, dword [ebx+0x1C]
+        mulss   xmm0, [f_half]
+        movss   [pat_mid], xmm0
+        cvtsi2ss xmm0, ebp
+        movss   [pat_rep], xmm0
+
+        mov     esi, [pat_n]            ; the last first: each uses sprites
+.four:  dec     esi                     ; at or after its original's
+        mov     ecx, esi
+        shl     ecx, 2
+        mov     edi, [sp_sprite+ecx*4]  ; the original of the four
+        cvtsd2ss xmm0, [edi+0x90]
+        addss   xmm0, [pat_hw]
+        subss   xmm0, [pat_mid]
+        call    pattern_wrap
+        movss   [sp_cx+esi*4], xmm0
+        cvtsd2ss xmm0, [edi+0xA0]
+        movss   [sp_cy+esi*4], xmm0
+        mov     eax, [edi+0x9C]
+        mov     dl, [edi+0x98]
+        call    .speed
+        movss   [sp_vx+esi*4], xmm0
+        mov     eax, [edi+0xAC]
+        mov     dl, [edi+0xA8]
+        call    .speed
+        movss   [sp_vy+esi*4], xmm0
+        movsd   xmm0, [edi+0x20]        ; its picture number, and the mirror
+        movsd   [pat_frame], xmm0       ; images', which turn the other way
+        cvtss2sd xmm1, [0x458B80]
+        subsd   xmm1, xmm0
+        movsd   [pat_frame+8], xmm1
+        mov     al, [edi+0x28]
+        mov     [pat_turn], al
+        xor     edx, edx                ; image 0..3: 1 = across, 2 = down
+.image: xor     ecx, ecx
+.copy:  call    pattern_sprite
+        mov     byte [eax+0x98], 0
+        mov     byte [eax+0xA8], 0
+        mov     ebp, edx
+        and     ebp, 1
+        movsd   xmm0, [pat_frame+ebp*8]
+        movsd   [eax+0x20], xmm0
+        push    edx
+        and     dl, 1
+        xor     dl, [pat_turn]
+        mov     [eax+0x28], dl
+        pop     edx
+        inc     ecx
+        cmp     ecx, [pat_copies]
+        jb      .copy
+        inc     edx
+        cmp     edx, 4
+        jb      .image
+        test    esi, esi
+        jnz     .four
+
+        mov     ecx, [pat_n]            ; put the spare ones away
+        imul    ecx, [pat_copies]
+        shl     ecx, 2
+.spare: cmp     ecx, [pat_listed]
+        jae     .ready
+        mov     eax, [sp_sprite+ecx*4]
+        mov     byte [eax+4], 0
+        inc     ecx
+        jmp     .spare
+.ready: mov     [pat_world], ebx
+        call    0x40630C                ; the time (ms)
+        mov     [pat_last], eax
+        call    pattern_place
+.out:   popad
+        ret
+; eax = speed object, dl = direction (1 back, 2 on) -> xmm0 = pixels a ms
+.speed: cvtsi2ss xmm0, dword [eax+0x44]
+        mulss   xmm0, [f_milli]
+        cmp     dl, 1
+        jne     .on
+        xorps   xmm1, xmm1
+        subss   xmm1, xmm0
+        movss   xmm0, xmm1
+.on:    ret
+
+; esi = four, edx = image, ecx = repeat's sprite -> eax = sprite
+pattern_sprite:
+        lea     eax, [esi*4+edx]
+        imul    eax, [pat_copies]
+        add     eax, ecx
+        mov     eax, [sp_sprite+eax*4]
+        ret
+
+; xmm0 = a place across from the logo -> the same one within the repeat that
+; has the logo in its middle. Changes xmm1.
+pattern_wrap:
+        movss   xmm1, [pat_rep]
+        mulss   xmm1, [f_half]
+.over:  comiss  xmm0, xmm1
+        jb      .under
+        subss   xmm0, [pat_rep]
+        jmp     .over
+.under: xorps   xmm2, xmm2
+        subss   xmm2, xmm1
+.more:  comiss  xmm0, xmm2
+        jae     .done
+        addss   xmm0, [pat_rep]
+        jmp     .more
+.done:  ret
+
+; From fast_collide, once a frame. ebx = GameWorld, ebp = the time (ms).
+; Preserves all registers.
+pattern_step:
+        pushad
+        mov     eax, ebp
+        sub     eax, [pat_last]
+        jle     .out
+        mov     [pat_last], ebp
+        cmp     eax, 100
+        jbe     .dt_ok
+        mov     eax, 100
+.dt_ok: cvtsi2ss xmm7, eax
+        cvtsi2ss xmm6, dword [pat_low]
+        xorps   xmm5, xmm5
+        xor     esi, esi
+.next:  movss   xmm0, [sp_vx+esi*4]
+        mulss   xmm0, xmm7
+        addss   xmm0, [sp_cx+esi*4]
+        call    pattern_wrap
+        movss   [sp_cx+esi*4], xmm0
+        movss   xmm0, [sp_vy+esi*4]
+        mulss   xmm0, xmm7
+        addss   xmm0, [sp_cy+esi*4]
+        comiss  xmm0, xmm5              ; it turns back at the top and bottom
+        jbe     .turn                   ; of the scene, above and below the
+        comiss  xmm0, xmm6              ; picture, as the original does
+        jb      .y_ok
+.turn:  maxss   xmm0, xmm5
+        minss   xmm0, xmm6
+        movss   xmm1, [sp_vy+esi*4]
+        andps   xmm1, [f_abs]
+        comiss  xmm0, xmm5
+        jbe     .down
+        xorps   xmm2, xmm2
+        subss   xmm2, xmm1
+        movss   xmm1, xmm2
+.down:  movss   [sp_vy+esi*4], xmm1
+.y_ok:  movss   [sp_cy+esi*4], xmm0
+        inc     esi
+        cmp     esi, [pat_n]
+        jb      .next
+        call    pattern_place
+.out:   popad
+        ret
+
+; Puts every sprite of the pattern in its place. Changes all registers but
+; ebx and esp.
+pattern_place:
+        xor     esi, esi
+.four:  xor     edx, edx
+.image: mov     [pat_image], edx
+        movss   xmm0, [sp_cx+esi*4]     ; across: from the logo
+        test    dl, 1
+        jz      .across
+        xorps   xmm1, xmm1
+        subss   xmm1, xmm0
+        movss   xmm0, xmm1
+.across:
+        addss   xmm0, [pat_mid]
+        subss   xmm0, [pat_hw]
+        movss   [pat_x], xmm0
+        movss   xmm1, [sp_cy+esi*4]     ; down
+        test    dl, 2
+        jz      .downward
+        cvtsi2ss xmm2, dword [pat_low]
+        subss   xmm2, xmm1
+        movss   xmm1, xmm2
+.downward:
+        movss   [pat_y], xmm1
+        mov     eax, [pat_left]         ; the first repeat in the picture
+        sub     eax, [pat_w]
+        cvtsi2ss xmm1, eax
+        subss   xmm1, xmm0
+        divss   xmm1, [pat_rep]
+        cvttss2si ebp, xmm1
+        cvtsi2ss xmm2, ebp
+        comiss  xmm2, xmm1
+        jbe     .floor
+        dec     ebp
+.floor: inc     ebp
+        mov     dword [pat_left_to_do], 0
+.copy:  mov     eax, ebp                ; a repeat always has the same sprite
+        cdq
+        idiv    dword [pat_copies]
+        mov     ecx, edx
+        test    ecx, ecx
+        jns     .which
+        add     ecx, [pat_copies]
+.which: mov     edx, [pat_image]
+        call    pattern_sprite
+        mov     edi, eax
+        test    ecx, ecx
+        jz      .first
+        xor     ecx, ecx                ; and they all turn together
+        call    pattern_sprite
+        movsd   xmm0, [eax+0x20]
+        movsd   [edi+0x20], xmm0
+        mov     cl, [eax+0x28]
+        mov     [edi+0x28], cl
+        mov     ecx, [eax+0x0C]
+        mov     [edi+0x0C], ecx
+.first: cvtsi2ss xmm0, ebp
+        mulss   xmm0, [pat_rep]
+        addss   xmm0, [pat_x]
+        cvtsi2ss xmm1, dword [pat_right]
+        comiss  xmm0, xmm1
+        jb      .shown
+        xorps   xmm0, xmm0              ; not in the picture: out of the way
+.shown: cvtss2sd xmm0, xmm0
+        sub     esp, 8
+        movsd   [esp], xmm0
+        mov     eax, edi
+        call    0x4541F0                ; X :=
+        cvtss2sd xmm0, [pat_y]
+        sub     esp, 8
+        movsd   [esp], xmm0
+        mov     eax, edi
+        call    0x454270                ; Y :=
+        inc     ebp
+        inc     dword [pat_left_to_do]
+        mov     eax, [pat_left_to_do]
+        cmp     eax, [pat_copies]
+        jb      .copy
+        mov     edx, [pat_image]
+        inc     edx
+        cmp     edx, 4
+        jb      .image
+        inc     esi
+        cmp     esi, [pat_n]
+        jb      .four
+        ret
+
 ; Palette fades (0x453B60): before each step the original keeps asking
 ; DirectDraw whether the screen is in its vertical blank, in a tight loop (and
 ; every answer is also turned into an error-message string). Under the
@@ -2434,8 +2761,9 @@ cpu_setup:
 ; Scene build, just before the per-scene switch (0x457584); esi = TLvl1.
 hook_switch:
         mov     byte [bg_active], 0
+        mov     dword [pat_world], 0
         cmp     byte [splash_active], 0
-        jne     .orig                   ; the start-up logo: as it was
+        jne     .splash                 ; the start-up logo: as it was
         call    load_background
         cmp     eax, 5
         jne     .chosen
@@ -2448,6 +2776,25 @@ hook_switch:
         cmp     eax, 4
         je      .orig                   ; black: no tiles
         call    build_tiles
+        jmp     .orig
+
+; The start-up logo is in the middle of its scene, with the holly mirrored
+; around it. One picture across all displays: look at the scene from further
+; over (its view, [scene+0x68]), so that middle is the main display's. The
+; scene is twice the picture's size, so the view always stays inside it.
+.splash:
+        mov     eax, [esi+0x68]
+        fild    dword [logo_dx]
+        fsubr   qword [eax+0x54]
+        sub     esp, 8
+        fstp    qword [esp]
+        call    0x455288                ; X :=
+        mov     eax, [esi+0x68]
+        fild    dword [logo_dy]
+        fsubr   qword [eax+0x64]
+        sub     esp, 8
+        fstp    qword [esp]
+        call    0x4552F4                ; Y :=
 .orig:  mov     eax, [esi+0x10]         ; replaced instructions
         cmp     eax, 5
         jmp     0x45758A
@@ -2569,29 +2916,6 @@ read_background:
         jbe     .ok
         xor     eax, eax
 .ok:    ret
-
-; =============================================================================
-; Logo scene setup (0x458AF3..): the Zoo Software logo is placed at
-;   x = world width/2 - logo width/2,  y = world height/2 - logo height/2.
-; The scene's world is twice the size of the picture, with the view centred
-; on it, so that puts the logo in the middle of the picture. In "One picture
-; across all displays" the picture is the whole desktop, so the logo is moved
-; by logo_dx/dy (set by multi_setup) to the middle of the main display.
-; Replaces  mov edx,[edi+0x64] / mov edx,[edx+0x1c or 0xc] / shr edx,1
-; and must keep eax (half the logo's size).
-; =============================================================================
-hook_logox:
-        mov     edx, [edi+0x64]
-        mov     edx, [edx+0x1c]         ; world width
-        shr     edx, 1
-        add     edx, [logo_dx]
-        jmp     0x458B1F
-hook_logoy:
-        mov     edx, [edi+0x64]
-        mov     edx, [edx+0xc]          ; world height
-        shr     edx, 1
-        add     edx, [logo_dy]
-        jmp     0x458B4E
 
 ; =============================================================================
 ; Multiple Displays, at the start of /S, before any window exists.
@@ -2716,6 +3040,7 @@ multi_setup:
         sub     edx, [my_rect+12]
         sar     edx, 1
         mov     [logo_dy], edx
+        call    pattern_axis
 
 .configure:
         mov     eax, [my_rect+8]
@@ -2734,6 +3059,43 @@ multi_setup:
 .quit:
         push    0
         call    [p_ExitProcess]
+
+; The start-up logo's holly is mirrored around the middle of the main display
+; and, with another display beside it, around that one's too. eax = 16 x the
+; main display's number -> pat_d = the distance across between the two
+; middles: the nearest one's, or 0 if none is beside it. Preserves all registers.
+pattern_axis:
+        pushad
+        mov     esi, [mon_rects+eax]    ; left + right = twice its middle
+        add     esi, [mon_rects+eax+8]
+        mov     edi, [mon_rects+eax+8]
+        sub     edi, [mon_rects+eax]    ; its width
+        xor     ebx, ebx                ; nearest so far, doubled
+        xor     ecx, ecx
+.next:  cmp     ecx, [mon_count]
+        jae     .done
+        mov     edx, ecx
+        inc     ecx
+        shl     edx, 4
+        cmp     edx, eax
+        je      .next
+        mov     ebp, [mon_rects+edx]
+        add     ebp, [mon_rects+edx+8]
+        sub     ebp, esi
+        jns     .right
+        neg     ebp
+.right: cmp     ebp, edi                ; above or below, not beside
+        jle     .next
+        test    ebx, ebx
+        jz      .take
+        cmp     ebp, ebx
+        jae     .next
+.take:  mov     ebx, ebp
+        jmp     .next
+.done:  shr     ebx, 1
+        mov     [pat_d], ebx
+        popad
+        ret
 
 ; EnumDisplayMonitors callback (hMonitor, hdc, lprcMonitor, dwData), stdcall
 enum_proc:
@@ -3375,8 +3737,8 @@ mon_count:          dd 0
 my_index:           dd 0
 my_w:               dd 0                ; 0 = use the Display Mode setting
 my_h:               dd 0
-logo_dx:            dd 0                ; logo offset from the middle of the
-logo_dy:            dd 0                ; picture (0 = original)
+logo_dx:            dd 0                ; main display's middle from the middle of
+logo_dy:            dd 0                ; the picture (0 = original)
 my_rect:            dd 0, 0, 0, 0       ; left, top, right, bottom
 mon_rects:          times MAX_MON*4 dd 0
 child_count:        dd 0
@@ -3453,6 +3815,26 @@ f_huge:             dd 1.0e30
 f_away:             dd 1.0e9
 align 16, db 0
 f_abs:              dd 0x7FFFFFFF, 0x7FFFFFFF, 0x7FFFFFFF, 0x7FFFFFFF
+pat_d:              dd 0                ; between the two displays' middles; 0 = one
+pat_world:          dd 0
+pat_last:           dd 0
+pat_n:              dd 0
+pat_copies:         dd 0
+pat_listed:         dd 0
+pat_w:              dd 0
+pat_low:            dd 0
+pat_left:           dd 0
+pat_right:          dd 0
+pat_image:          dd 0
+pat_left_to_do:     dd 0
+pat_hw:             dd 0.0
+pat_mid:            dd 0.0
+pat_rep:            dd 0.0
+pat_x:              dd 0.0
+pat_y:              dd 0.0
+pat_frame:          dq 0.0, 0.0
+pat_turn:           db 0
+align 4, db 0
 sp_world:           dd 0                ; the layer being kept even, or 0
 sp_scene:           dd 0
 sp_listed:          dd 0
