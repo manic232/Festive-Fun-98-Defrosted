@@ -31,6 +31,12 @@ The [dist](dist) folder has the same files with PowerShell install scripts, if y
 - **Defaults** button: everything back to how a freshly installed copy has it, as in 1998 (saved only when you click OK).
 - **Lower CPU use** (always on): about 60 frames a second instead of as fast as possible, plus a much faster collision check between characters and fades between scenes that no longer busy-wait for the screen. CPU use drops from a whole core to about 15-20%. The little preview in Screen Saver Settings is paced too.
 
+## Changes in 1.6.6
+
+- Fixed a fault in **Spread out evenly** (new in 1.6.5): now and then a star near the bottom of its scene shot up and down the whole picture.
+- The holly behind the opening logo moves in its original mirrored pattern again, whatever the settings. **Let them wander** was breaking the pattern up, and **Fewer ... More** changed how much holly there was. The character options no longer affect that screen.
+- That pattern is now only on the opening screen. In Holly's own scene, each piece of holly drifts on its own.
+
 ## Changes in 1.6.5
 
 - **Spread out evenly** tick box (off by default). The original places characters at random and, because of a bug, never retries one that doesn't fit, which leaves large gaps in some places and crowds in others. With this ticked, the same number of characters are laid out evenly, and the ones that move are gently nudged apart so they stay that way. Holly then drifts freely instead of in its mirrored pattern.

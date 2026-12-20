@@ -49,7 +49,8 @@ Characters :
   only used when Holly is the one character ticked; with others, the holly
   joins the mixed scene, as in the original. With everything ticked (and the
   box unticked) this is exactly the original rotation. The logo still shows
-  first unless "Skip at start-up" is ticked.
+  first unless "Skip at start-up" is ticked. The holly behind the logo keeps
+  its original mirrored pattern; the options below don't affect it.
   Fewer ... More (slider): how many characters are on screen, from about
   two in five of the original number to twice as many. The middle is the
   original. (Each scene fills the screen as far as its characters fit without

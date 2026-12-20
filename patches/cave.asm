@@ -788,6 +788,7 @@ hook_randscene:
 hook_nextscene:
         mov     al, [splash_active]
         mov     byte [splash_active], 0 ; the logo scene has been built
+        mov     [splash_showing], al    ; and stays up until the next one
         test    al, al
         jnz     .pick
         call    load_scenes
@@ -842,7 +843,55 @@ hook_logo:
         mov     eax, [0x452504]
         jmp     0x458AFD
 .no_logo:
+        call    scatter_holly
         jmp     0x458B75                ; end of the scene setup
+
+; The original builds this scene in fours: each holly and its mirror images
+; across and down, which then move as one pattern. That is kept for the
+; start-up logo only; in holly's own scene each one gets a place and
+; directions of its own. edi = scene. Preserves all registers.
+scatter_holly:
+        pushad
+        mov     ebx, [edi+0x64]
+        xor     esi, esi
+.next:  mov     eax, [ebx+0x14]
+        cmp     esi, [eax+8]
+        jae     .done
+        mov     edx, esi
+        call    get_sprite
+        inc     esi
+        cmp     byte [eax+4], 0         ; shown?
+        je      .next
+        cmp     dword [eax+0x68], HOLLY_HANDLER
+        jne     .next
+        mov     edi, eax
+        mov     eax, 2
+        call    0x402ABC                ; System.Random
+        inc     eax
+        mov     [edi+0x98], al          ; left or right
+        mov     eax, 2
+        call    0x402ABC
+        inc     eax
+        mov     [edi+0xA8], al          ; up or down
+        mov     eax, edi
+        call    0x4541DC                ; width
+        mov     ecx, eax
+        mov     eax, [ebx+0x1C]
+        sub     eax, ecx
+        call    0x402ABC
+        push    eax
+        mov     eax, edi
+        call    0x454194                ; height
+        mov     ecx, eax
+        mov     eax, [ebx+0x0C]
+        sub     eax, ecx
+        call    0x402ABC
+        mov     edx, eax
+        pop     eax
+        call    spread_put
+        jmp     .next
+.done:  popad
+        ret
 
 ; eax = a scene to avoid (the current one), or -1 -> eax = the next scene:
 ; the only chosen one, or a random chosen one other than eax.
@@ -1670,6 +1719,8 @@ scaled_width:
 scaled_height:
         call    0x454194
 scale_size:
+        cmp     byte [splash_active], 0 ; the start-up logo: as it was
+        jne     .done
         call    load_amount
         cmp     dword [amount_k], 1000
         je      .done
@@ -1686,6 +1737,8 @@ count_holly:
         mov     eax, [edi+4]
         mov     ebp, [eax+0x60]
         shr     ebp, 2
+        cmp     byte [splash_active], 0 ; the start-up logo: as it was
+        jne     .done
         call    load_amount
         mov     eax, [amount_pct]
         cmp     eax, 100
@@ -1774,6 +1827,8 @@ hook_wander:
         call    load_wander
         cmp     byte [wander_on], 0
         je      .orig
+        cmp     byte [splash_showing], 0 ; the start-up logo: its holly keeps
+        jne     .orig                   ; to its mirrored pattern
         pushad
         mov     eax, [ebx+0x68]         ; the sprite's own per-move handler
         cmp     eax, SNOW_HANDLER
@@ -2245,10 +2300,11 @@ spread_move:
         jns     .not_top
         xor     eax, eax
 .not_top:
-        cvttss2si edx, xmm1
-        cmp     eax, edx
-        jle     .base
-        mov     eax, edx
+        cvttss2si edx, xmm1             ; at most height - 1, as Random gives:
+        dec     edx                     ; on the edge itself, the edge check
+        cmp     eax, edx                ; (0x459588) turns a falling star
+        jle     .base                   ; round still speeding up, and it
+        mov     eax, edx                ; shoots up and down the picture
 .base:  mov     [edi+0x84], eax
         sub     eax, ecx
         cvtsi2sd xmm0, eax
@@ -3368,6 +3424,7 @@ p_WritePrivateProfileStringA:   dd 0
 p_GetModuleFileNameA:           dd 0
 saver_mode:         db 0
 splash_active:      db 0
+splash_showing:     db 0                ; the scene on screen is the start-up logo
 scene_locked:       db 0
 scene_loaded:       db 0
 bg_active:          db 0
