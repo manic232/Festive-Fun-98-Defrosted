@@ -48,7 +48,7 @@ Characters :
   Holly's own scene (the holly on black from behind the opening logo) is
   only used when Holly is the one character ticked; with others, the holly
   joins the mixed scene, as in the original. With everything ticked (and the
-  box unticked) this is exactly the original rotation. The logo still shows
+  tick boxes unticked) this is exactly the original rotation. The logo still shows
   first unless "Skip at start-up" is ticked. The holly behind the logo keeps
   its original mirrored pattern; the options below don't affect it.
   Fewer ... More (slider): how many characters are on screen, from about
@@ -61,6 +61,10 @@ Characters :
   Spread out evenly (tick box): the same number of characters, laid out
   evenly instead of at random, and gently nudged apart as they move so that
   no big gaps open up. Off by default, as in the original.
+  Holly's own scene takes turns too (tick box): with Holly and other
+  characters ticked, holly's own scene (without the logo) takes its turn
+  with the others' scenes. Off by default, as in the original. Greyed out
+  when it can't apply: Holly unticked, Holly alone, or "Keep them together".
 Background :
   Original                                 - each scene's own, as in 1998
   Christmas tree, Ice, Starry sky, Red,    - that background behind any

@@ -113,20 +113,22 @@ my $chkW = obj("TCheckBox", "chkWander", [[Left=>196],[Top=>65],[Width=>115],[He
               [Caption=>"Let them wander"],[TabOrder=>8]]);
 my $chkE = obj("TCheckBox", "chkSpread", [[Left=>196],[Top=>40],[Width=>115],[Height=>17],
               [Caption=>"Spread out evenly"],[TabOrder=>6]]);
-my $gb3  = obj("TGroupBox", "gbScene", [[Left=>15],[Top=>460],[Width=>320],[Height=>92],
-              [Caption=>" Characters : "],[TabOrder=>14],[Visible=>\"False"]], @chars, $chkTog, $lbA1, $lbA2, $tbA, $chkW, $chkE);
+my $chkH = obj("TCheckBox", "chkHollyTurn", [[Left=>10],[Top=>90],[Width=>240],[Height=>17],
+              [Caption=>"Holly's own scene takes turns too"],[TabOrder=>9]]);
+my $gb3  = obj("TGroupBox", "gbScene", [[Left=>15],[Top=>460],[Width=>320],[Height=>114],
+              [Caption=>" Characters : "],[TabOrder=>14],[Visible=>\"False"]], @chars, $chkTog, $lbA1, $lbA2, $tbA, $chkW, $chkE, $chkH);
 my $cbx4 = obj("TComboBox", "cbxBackground", [[Left=>10],[Top=>18],[Width=>135],[Height=>21],
               [Style=>\"csDropDownList"],[ItemHeight=>13],
               ["Items.Strings"=>["Original", "Christmas tree", "Ice", "Starry sky",
                                  "Red", "Black", "Random"]],[TabOrder=>0]]);
-my $gb4  = obj("TGroupBox", "gbBackground", [[Left=>15],[Top=>557],[Width=>155],[Height=>50],
+my $gb4  = obj("TGroupBox", "gbBackground", [[Left=>15],[Top=>579],[Width=>155],[Height=>50],
               [Caption=>" Background : "],[TabOrder=>15],[Visible=>\"False"]], $cbx4);
 my $lv1  = obj("TLabel", "lblVolOff", [[Left=>7],[Top=>20],[Width=>16],[Height=>13],[Caption=>"Off"]]);
 my $lv2  = obj("TLabel", "lblVolMax", [[Left=>123],[Top=>20],[Width=>20],[Height=>13],[Caption=>"Max"]]);
 my $tbv  = obj("TTrackBar", "tbVolume", [[Left=>32],[Top=>17],[Width=>90],[Height=>26],[Max=>10],
               [Orientation=>\"trHorizontal"],[Frequency=>1],[Position=>10],[TabOrder=>0],
               [ThumbLength=>20],[TickMarks=>\"tmBottomRight"],[TickStyle=>\"tsAuto"]]);
-my $gb5  = obj("TGroupBox", "gbVolume", [[Left=>180],[Top=>557],[Width=>155],[Height=>50],
+my $gb5  = obj("TGroupBox", "gbVolume", [[Left=>180],[Top=>579],[Width=>155],[Height=>50],
               [Caption=>" Music Volume : "],[TabOrder=>16],[Visible=>\"False"]], $lv1, $lv2, $tbv);
 my $btnD = obj("TButton", "btnDefaults", [[Left=>97],[Top=>365],[Width=>75],[Height=>25],
               [Caption=>"&Defaults"],[TabOrder=>17],[Visible=>\"False"]]);

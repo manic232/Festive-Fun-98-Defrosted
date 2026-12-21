@@ -23,13 +23,17 @@ The [dist](dist) folder has the same files with PowerShell install scripts, if y
 - **Runs on Windows 10 and 11** full-screen at any resolution, including widescreen and 4K, keeping the picture's shape. The preview in Screen Saver Settings works again.
 - **Display Mode** lists every mode your graphics card offers. **Native (automatic)** always uses your screen's own resolution.
 - **Multiple displays:** main display only (the original), its own show on each display, or one big picture spanning them all, at each display's native resolution.
-- **Characters:** tick any of angels, penguins, stars, teddy bears and holly. One character gets its own scene; several take turns between their own scenes and a mix of them (with all five ticked, exactly the original). Holly on its own gets the holly scene from behind the opening logo; with others it joins the mix. Or tick **Keep them together in one scene** to have just the mix, all the time. A **Fewer ... More** slider sets how many are on screen (the middle is the original), **Let them wander** makes them change direction now and then, and **Spread out evenly** fills the gaps the original leaves.
+- **Characters:** tick any of angels, penguins, stars, teddy bears and holly. One character gets its own scene; several take turns between their own scenes and a mix of them (with all five ticked, exactly the original). Holly on its own gets the holly scene from behind the opening logo; with others it joins the mix, and **Holly's own scene takes turns too** adds that scene to the turns as well. Or tick **Keep them together in one scene** to have just the mix, all the time. A **Fewer ... More** slider sets how many are on screen (the middle is the original), **Let them wander** makes them change direction now and then, and **Spread out evenly** fills the gaps the original leaves.
 - **Background:** each scene's own (the original), any one of Christmas tree, ice, starry sky, red or black, or a random one for each scene.
 - **Splash screens:** skip the Zoo Software logo at start-up, and skip the dedication page when Settings opens.
 - **Change Every** can be typed in (10 to 999 seconds). **Snow** can be turned off completely.
 - **Music Volume** slider.
 - **Defaults** button: everything back to how a freshly installed copy has it, as in 1998 (saved only when you click OK).
 - **Lower CPU use** (always on): about 60 frames a second instead of as fast as possible, plus a much faster collision check between characters and fades between scenes that no longer busy-wait for the screen. CPU use drops from a whole core to about 15-20%. The little preview in Screen Saver Settings is paced too.
+
+## Changes in 1.6.7
+
+- **Holly's own scene takes turns too** tick box (off by default, as in the original). With Holly and other characters ticked, the holly scene from behind the opening logo, without the logo, takes its turn with the others' scenes. Before, it was only used when Holly was the one character ticked.
 
 ## Changes in 1.6.6
 

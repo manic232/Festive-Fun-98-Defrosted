@@ -94,19 +94,20 @@ TComboBox_GetItemIndex equ 0x426268   ; eax=Self -> eax
 TComboBox_SetItemIndex equ 0x426284   ; eax=Self, edx=Value
 
 ; components appended to the form resource, counted from the end
-IDX_gbSplash          equ 24
-IDX_chkSkipStartup    equ 23
-IDX_chkSkipSettings   equ 22
-IDX_gbDisplays        equ 21
-IDX_cbxDisplays       equ 20
-IDX_gbScene           equ 19
-IDX_chkAngels         equ 18       ; then Penguins 17, Stars 16, Teddy bears 15, Holly 14
-IDX_chkTogether       equ 13
-IDX_lblAmtFewer       equ 12
-IDX_lblAmtMore        equ 11
-IDX_tbAmount          equ 10
-IDX_chkWander         equ 9
-IDX_chkSpread         equ 8
+IDX_gbSplash          equ 25
+IDX_chkSkipStartup    equ 24
+IDX_chkSkipSettings   equ 23
+IDX_gbDisplays        equ 22
+IDX_cbxDisplays       equ 21
+IDX_gbScene           equ 20
+IDX_chkAngels         equ 19       ; then Penguins 18, Stars 17, Teddy bears 16, Holly 15
+IDX_chkTogether       equ 14
+IDX_lblAmtFewer       equ 13
+IDX_lblAmtMore        equ 12
+IDX_tbAmount          equ 11
+IDX_chkWander         equ 10
+IDX_chkSpread         equ 9
+IDX_chkHollyTurn      equ 8
 IDX_gbBackground      equ 7
 IDX_cbxBackground     equ 6
 IDX_gbVolume          equ 5
@@ -115,7 +116,7 @@ IDX_lblVolMax         equ 3
 IDX_tbVolume          equ 2
 IDX_btnDefaults       equ 1
 
-GROW                  equ 257          ; extra client height for the new groups
+GROW                  equ 279          ; extra client height for the new groups
 
 HKEY_CURRENT_USER     equ 0x80000001
 KEY_READ              equ 0x20019
@@ -253,6 +254,15 @@ hook_cfgcreate:
         push    eax
         mov     eax, ebx
         mov     edx, IDX_chkSpread
+        call    component_from_end
+        pop     edx
+        mov     ecx, [eax]
+        call    [ecx+VMT_SetChecked]
+        mov     edx, str_holly_turn     ; Holly's own scene takes turns too
+        call    read_flag               ; (default off)
+        push    eax
+        mov     eax, ebx
+        mov     edx, IDX_chkHollyTurn
         call    component_from_end
         pop     edx
         mov     ecx, [eax]
@@ -414,6 +424,8 @@ on_defaults:
         mov     esi, IDX_chkWander
         call    .uncheck
         mov     esi, IDX_chkSpread
+        call    .uncheck
+        mov     esi, IDX_chkHollyTurn
         call    .uncheck
         mov     esi, IDX_chkAngels      ; every character
 .chars: mov     eax, ebx
@@ -578,6 +590,15 @@ hook_save:
         call    [ecx+VMT_GetChecked]
         movzx   ecx, al
         mov     edx, str_spread
+        call    write_flag
+
+        mov     eax, ebx                ; Holly's own scene takes turns too
+        mov     edx, IDX_chkHollyTurn
+        call    component_from_end
+        mov     ecx, [eax]
+        call    [ecx+VMT_GetChecked]
+        movzx   ecx, al
+        mov     edx, str_holly_turn
         call    write_flag
 
         mov     eax, [ebx+F_cbxDisplayMode] ; Display Mode: Native?
@@ -757,9 +778,11 @@ hook_mousemove:
 ; Otherwise how they are shown follows from how many are ticked: one character
 ; shows only its own scene; several take turns between their own scenes and
 ; the mixed scene with only the ticked characters (all five: the original).
-; Holly's own scene (the one behind the start-up logo) is only used when
-; holly is the one character ticked: the original never rotates to it, and
-; with others ticked holly appears in the mixed scene, as it always did.
+; Holly's own scene (the one behind the start-up logo, without the logo) is
+; only used when holly is the one character ticked, or with "Holly's own
+; scene takes turns too" ("Holly Turn", REG_DWORD 0/1, default off): the
+; original never rotates to it, and with others ticked holly appears in the
+; mixed scene, as it always did.
 ; (An older "Show" value, from a version with a "Show them" list, is ignored.)
 ; Without "Characters" the older single "Scene" choice is converted:
 ;   0 all (changing) -> all five   1 everyone together -> all five, together
@@ -942,7 +965,15 @@ load_scenes:
         cmp     ecx, 4                  ; holly: its own scene only when it is
         jne     .add                    ; the one character ticked (the original
         cmp     ebx, 16                 ; shows it only behind the start-up logo;
-        jne     .skip                   ; holly is in the mixed scene)
+        je      .add                    ; holly is in the mixed scene), or with
+        push    ecx                     ; "Holly's own scene takes turns too"
+        push    edx
+        mov     edx, str_holly_turn
+        call    read_flag
+        pop     edx
+        pop     ecx
+        test    eax, eax
+        jz      .skip
 .add:
         movzx   eax, byte [own_scene+ecx]
         mov     [scene_list+esi*4], eax
@@ -1228,6 +1259,19 @@ update_change_enabled:
         mov     eax, [ebx+F_lblSeconds]
         call    .enable
         mov     eax, [ebx+F_gbChangeEvery]
+        call    .enable
+
+        xor     esi, esi                ; Holly's own scene takes turns too:
+        mov     eax, ebx                ; only with holly and others ticked,
+        call    dialog_chars            ; taking turns
+        cmp     edx, 2
+        jne     .holly
+        bt      eax, 4
+        setc    cl
+        movzx   esi, cl
+.holly: mov     eax, ebx
+        mov     edx, IDX_chkHollyTurn
+        call    component_from_end
         call    .enable
         pop     esi
         pop     ebx
@@ -3588,6 +3632,7 @@ str_together:       db 'Together', 0
 str_amount:         db 'Amount', 0
 str_wander:         db 'Wander', 0
 str_spread:         db 'Spread', 0
+str_holly_turn:     db 'Holly Turn', 0
 mode_str:           times 24 db 0
 str_background:     db 'Background', 0
 str_volume:         db 'Music Volume', 0
